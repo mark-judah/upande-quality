@@ -37,6 +37,7 @@ const ICONS: Record<string, TabIconPair> = {
   discards:             { outline: 'trash-outline',             filled: 'trash' },
   'shelf-operations':   { outline: 'repeat-outline',            filled: 'repeat' },
   'free-shelves':       { outline: 'file-tray-outline',         filled: 'file-tray' },
+  'sea-freight':        { outline: 'boat-outline',              filled: 'boat' },
   'issue-offline':      { outline: 'exit-outline',              filled: 'exit' },
   'intake-qc':          { outline: 'checkmark-done-outline',    filled: 'checkmark-done' },
   'coldroom-qc':        { outline: 'snow-outline',              filled: 'snow' },
@@ -120,6 +121,7 @@ export default function TabLayout() {
       <Tabs.Screen name="solution-mixing" options={{ title: 'Solution Mixing', ...OFF_BAR }} />
       <Tabs.Screen name="temperature-log" options={{ title: 'Temperature Log', ...OFF_BAR }} />
       <Tabs.Screen name="product-temperature" options={{ title: 'Product Temperature', ...OFF_BAR }} />
+      <Tabs.Screen name="sea-freight" options={{ title: 'Sea Freight', ...OFF_BAR }} />
       <Tabs.Screen name="freight-dispatch" options={{ title: 'Freight Dispatch', ...OFF_BAR }} />
       <Tabs.Screen name="cleaning-record" options={{ title: 'Cleaning Record', ...OFF_BAR }} />
       <Tabs.Screen name="inspection-log" options={{ title: 'Inspection Log', ...OFF_BAR }} />

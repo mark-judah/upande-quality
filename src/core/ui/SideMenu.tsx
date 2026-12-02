@@ -43,6 +43,7 @@ const ROUTE_ICONS: Record<DrawerItem['route'], IconName> = {
   'temperature-log': 'thermometer-outline',
   'product-temperature': 'snow-outline',
   'freight-dispatch': 'airplane-outline',
+  'sea-freight': 'boat-outline',
   'cleaning-record': 'sparkles-outline',
   'inspection-log': 'checkbox-outline',
   discards: 'trash-outline',
