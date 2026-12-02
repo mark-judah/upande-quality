@@ -60,4 +60,14 @@ export const karenSeaFreightApi = {
     });
     return res.message;
   },
+
+  /** A bucket off the truck, scanned in at the order's sales farm: its stems move there. */
+  async arrive(bucketId: string, farm: string | null): Promise<{ moved: boolean }> {
+    const res = await api<{ message: { moved: boolean } }>({
+      method: 'POST',
+      url: '/api/method/upande_quality.api.sea_freight.arrive',
+      data: { bucket_id: bucketId, farm },
+    });
+    return res.message;
+  },
 };

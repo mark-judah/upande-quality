@@ -34,11 +34,11 @@ function bucketFromScan(raw: string): string {
   return '';
 }
 
-type Mode = 'receive' | 'load';
+type Mode = 'receive' | 'load' | 'arrive';
 
 /** Sea freight orders planned to this farm. Receive: a scan receives a bucket harvested for one into the farm's
  *  receiving cold store, carrying its order and line. Load: a received bucket is scanned onto the truck to the
- *  order's sales farm. Never shelved. */
+ *  order's sales farm. Arrive: at the sales farm, a bucket off the truck is scanned in. Never shelved. */
 export function KarenSeaFreightScreen() {
   const { station } = useUserStation();
   const farm = station?.userFarm || null;
@@ -69,10 +69,19 @@ export function KarenSeaFreightScreen() {
     }, [load]),
   );
 
-  const toReceive = orders.reduce((n, o) => n + o.buckets.filter((b) => !b.received).length, 0);
-  const toLoad = orders.reduce((n, o) => n + o.buckets.filter((b) => b.received && b.remote && !b.loaded).length, 0);
-  const anyRemote = orders.some((o) => o.buckets.some((b) => b.remote));
-  const waiting = mode === 'receive' ? toReceive > 0 : toLoad > 0;
+  const same = (a: string, b: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+  const all = orders.flatMap((o) => o.buckets);
+  const here = all.filter((b) => !farm || same(b.farm, farm));
+  const incoming = all.filter((b) => b.remote && same(b.hub, farm));
+  const toReceive = here.filter((b) => !b.received).length;
+  const toLoad = here.filter((b) => b.received && b.remote && !b.loaded).length;
+  const toArrive = incoming.filter((b) => b.loaded && !b.arrived).length;
+  const modes: { value: Mode; label: string; count: number }[] = [
+    { value: 'receive', label: 'Receive', count: toReceive },
+    ...(here.some((b) => b.remote) ? [{ value: 'load' as Mode, label: 'Load', count: toLoad }] : []),
+    ...(incoming.length ? [{ value: 'arrive' as Mode, label: 'Arrive', count: toArrive }] : []),
+  ];
+  const waiting = { receive: toReceive, load: toLoad, arrive: toArrive }[mode] > 0;
   useFocusEffect(
     useCallback(() => {
       if (waiting) focusWhenReady(scanRef);
@@ -100,6 +109,10 @@ export function KarenSeaFreightScreen() {
     }
     if (mode === 'load') {
       await loadBucket(o, b);
+      return;
+    }
+    if (mode === 'arrive') {
+      await arriveBucket(o, b);
       return;
     }
     if (b.received) {
@@ -151,6 +164,32 @@ export function KarenSeaFreightScreen() {
     }
   };
 
+  const arriveBucket = async (o: SeaFreightOrder, b: SeaFreightOrder['buckets'][number]) => {
+    if (!b.remote || !same(b.hub, farm)) {
+      showError(`Bucket ${b.bucket} does not come to ${farm}.`);
+      return;
+    }
+    if (!b.loaded) {
+      showError(`Bucket ${b.bucket} was not loaded at ${b.farm}.`);
+      return;
+    }
+    if (b.arrived) {
+      showError(`Bucket ${b.bucket} has already arrived.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      await karenSeaFreightApi.arrive(b.bucket, farm);
+      showSuccess(`${b.bucket} arrived from ${b.farm} · ${o.orderName || o.customer}`);
+      await load();
+    } catch (err) {
+      showError(mapAxiosError(err).message);
+    } finally {
+      setBusy(false);
+      focusWhenReady(scanRef);
+    }
+  };
+
   return (
     <Screen
       title="Sea Freight"
@@ -162,20 +201,11 @@ export function KarenSeaFreightScreen() {
     >
       <View style={s.pinned}>
         {!loading && !error && orders.length === 0 ? <Alert tone="info">No open sea freight orders.</Alert> : null}
-        {anyRemote ? (
-          <Segmented
-            value={mode}
-            onChange={(m) => setMode(m)}
-            options={[
-              { value: 'receive', label: 'Receive', count: toReceive },
-              { value: 'load', label: 'Load', count: toLoad },
-            ]}
-          />
-        ) : null}
+        {modes.length > 1 ? <Segmented value={mode} onChange={(m) => setMode(m)} options={modes} /> : null}
         {waiting ? (
           <ScanField
             ref={scanRef}
-            label={mode === 'load' ? 'Scan bucket to load' : 'Scan bucket to receive'}
+            label={{ receive: 'Scan bucket to receive', load: 'Scan bucket to load', arrive: 'Scan bucket off the truck' }[mode]}
             onScan={onScan}
             placeholder="Scan bucket QR"
             editable={!busy}
