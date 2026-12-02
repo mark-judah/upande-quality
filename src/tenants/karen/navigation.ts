@@ -6,6 +6,7 @@ export const karenDrawer: DrawerItem[] = [
   { label: 'Edit Details',       route: 'edit-details',       icon: 'pencil-outline' },
   { label: 'Pending Reshelving', route: 'pending-reshelving', icon: 'inbox-outline' },
   { label: 'Receiving',          route: 'receiving',          icon: 'download-outline' },
+  { label: 'Sea Freight',        route: 'sea-freight',        icon: 'boat-outline' },
   { label: 'Shelving',           route: 'shelving',           icon: 'albums-outline' },
   { label: 'Shelf Operations',   route: 'shelf-operations',   icon: 'repeat-outline' },
   { label: 'Free Shelves',       route: 'free-shelves',       icon: 'file-tray-outline' },

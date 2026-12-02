@@ -21,6 +21,7 @@ export type DrawerItem = {
     | 'temperature-log'
     | 'product-temperature'
     | 'freight-dispatch'
+    | 'sea-freight'
     | 'cleaning-record'
     | 'inspection-log'
     | 'intake-qc'

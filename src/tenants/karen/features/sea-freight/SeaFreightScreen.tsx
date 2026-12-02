@@ -1,0 +1,276 @@
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Screen } from '@/src/core/ui/Screen';
+import { Alert } from '@/src/core/ui/Card';
+import { ProgressBar } from '@/src/core/ui/ProgressBar';
+import { useToast } from '@/src/core/ui/Toast';
+import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
+import { focusWhenReady } from '@/src/core/scanning/focus';
+import { useUserStation } from '@/src/core/tenant/user-station';
+import { COLORS, borderRadius, fontFamily, fontSize, spacing } from '@/src/core/theme';
+import { mapAxiosError } from '@/src/core/api/client';
+import { karenSeaFreightApi, type SeaFreightOrder } from '@/src/tenants/karen/api/karen-sea-freight-api';
+import { karenReceivingRepository } from '@/src/tenants/karen/repository/karen-receiving-repository';
+
+const fmt = (n: number) => Math.round(n).toLocaleString();
+
+/** Bucket id from a scan: {"<id>": "bucket"}, {"bucket_id": …}, {"id": …} or a bare id. */
+function bucketFromScan(raw: string): string {
+  const t = (raw || '').trim();
+  const legacy = karenReceivingRepository.extractBucketIdFromScan(t);
+  if (legacy) return legacy;
+  if (!t.startsWith('{')) return t;
+  try {
+    const p = JSON.parse(t) as Record<string, unknown>;
+    if (typeof p.bucket_id === 'string') return p.bucket_id.trim();
+    if (typeof p.id === 'string') return p.id.trim();
+  } catch {
+    // not JSON after all
+  }
+  return '';
+}
+
+/** Sea freight orders planned to this farm: scanning a bucket harvested for one receives it into the farm's
+ *  receiving cold store, carrying its order and line. */
+export function KarenSeaFreightScreen() {
+  const { station } = useUserStation();
+  const farm = station?.userFarm || null;
+  const [orders, setOrders] = useState<SeaFreightOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const scanRef = useRef<ScanFieldHandle>(null);
+  const { showSuccess, showError } = useToast();
+  const insets = useSafeAreaInsets();
+
+  const load = useCallback(async () => {
+    try {
+      setOrders(await karenSeaFreightApi.buckets(farm));
+      setError(null);
+    } catch (err) {
+      setError(mapAxiosError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [farm]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
+
+  const waiting = orders.some((o) => o.buckets.some((b) => !b.received));
+  useFocusEffect(
+    useCallback(() => {
+      if (waiting) focusWhenReady(scanRef);
+    }, [waiting]),
+  );
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+
+  const onScan = async (raw: string) => {
+    const id = bucketFromScan(raw);
+    scanRef.current?.clear();
+    if (!id) {
+      showError('That is not a bucket QR code.');
+      return;
+    }
+    const o = orders.find((x) => x.buckets.some((b) => b.bucket.toLowerCase() === id.toLowerCase()));
+    const b = o?.buckets.find((x) => x.bucket.toLowerCase() === id.toLowerCase());
+    if (!o || !b) {
+      showError(`Bucket ${id} is not on a sea freight order.`);
+      return;
+    }
+    if (b.received) {
+      showError(`Bucket ${b.bucket} is already received.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const out = await karenReceivingRepository.submit(b.bucket, null, true);
+      if (out.kind === 'received') {
+        showSuccess(`${b.bucket} received · ${o.orderName || o.customer}`);
+      } else if (out.kind === 'already_received') {
+        showError(`Bucket ${b.bucket} is already received.`);
+      } else {
+        showError(out.message);
+      }
+      await load();
+    } catch (err) {
+      showError(mapAxiosError(err).message);
+    } finally {
+      setBusy(false);
+      focusWhenReady(scanRef);
+    }
+  };
+
+  return (
+    <Screen
+      title="Sea Freight"
+      loading={loading && orders.length === 0}
+      error={error}
+      onRetry={load}
+      scroll={false}
+      contentPadded={false}
+    >
+      <View style={s.pinned}>
+        {!loading && !error && orders.length === 0 ? <Alert tone="info">No open sea freight orders.</Alert> : null}
+        {waiting ? (
+          <ScanField
+            ref={scanRef}
+            label="Scan bucket to receive"
+            onScan={onScan}
+            placeholder="Scan bucket QR"
+            editable={!busy}
+          />
+        ) : null}
+      </View>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[s.list, { paddingBottom: spacing.xxl + insets.bottom }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.text} colors={[COLORS.text]} />}
+      >
+        {orders.map((o) => (
+          <OrderCard key={o.name} order={o} />
+        ))}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+function OrderCard({ order: o }: { order: SeaFreightOrder }) {
+  const [open, setOpen] = useState(false);
+  const received = o.buckets.filter((b) => b.received).length;
+  return (
+    <View style={s.order}>
+      <View style={s.head}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>{o.orderName || o.customer}</Text>
+          <Text style={s.sub}>
+            {[o.orderName ? o.customer : '', `Delivery ${o.deliveryDate}`].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        <StatusPill order={o} />
+      </View>
+
+      <View style={s.totals}>
+        <Total label="Planned" value={o.plannedStems} />
+        <Total label="Harvested" value={o.harvestedStems} />
+        <Total label="Received" value={o.receivedStems} />
+      </View>
+
+      {o.lines.map((l) => (
+        <View key={l.soItem} style={s.line}>
+          <View style={s.lineHead}>
+            <Text style={s.lineTitle} numberOfLines={1}>
+              {[l.variety, l.stemLength].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={s.lineQty}>{`${fmt(l.receivedStems)} / ${fmt(l.harvestedStems)} / ${fmt(l.plannedStems)}`}</Text>
+          </View>
+          <ProgressBar value={l.plannedStems > 0 ? l.receivedStems / l.plannedStems : 0} />
+        </View>
+      ))}
+
+      {o.buckets.length ? (
+        <View style={s.receive}>
+          <Pressable style={s.receiveHead} onPress={() => setOpen((v) => !v)} hitSlop={6}>
+            <Text style={s.receiveTitle}>{`Received ${received} / ${o.buckets.length} buckets`}</Text>
+            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMuted} />
+          </Pressable>
+          {open
+            ? o.buckets.map((b) => (
+                <View key={b.bucket} style={s.bucket}>
+                  <Ionicons
+                    name={b.received ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={18}
+                    color={b.received ? COLORS.success : COLORS.textMuted}
+                  />
+                  <Text style={[s.bucketText, b.received && { color: COLORS.text }]}>
+                    {[b.bucket, b.varieties.join(', '), `${fmt(b.stems)} stems`, b.greenhouse].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+              ))
+            : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function StatusPill({ order }: { order: SeaFreightOrder }) {
+  const waiting = order.buckets.some((b) => !b.received);
+  const [label, color] =
+    order.buckets.length === 0
+      ? ['Harvesting', COLORS.textMuted]
+      : waiting
+        ? ['To receive', COLORS.warn]
+        : ['Received', COLORS.success];
+  return (
+    <View style={[s.pill, { borderColor: color }]}>
+      <Text style={[s.pillText, { color }]}>{label}</Text>
+    </View>
+  );
+}
+
+function Total({ label, value }: { label: string; value: number }) {
+  return (
+    <View style={s.total}>
+      <Text style={s.totalValue}>{fmt(value)}</Text>
+      <Text style={s.totalLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  pinned: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm, gap: spacing.sm },
+  list: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.md },
+  order: {
+    backgroundColor: COLORS.surface,
+    borderRadius: borderRadius.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: COLORS.border,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  title: { fontFamily: fontFamily.semiBold, fontSize: fontSize.md, color: COLORS.text },
+  sub: { fontFamily: fontFamily.regular, fontSize: fontSize.sm, color: COLORS.textSecondary },
+  pill: { borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  pillText: { fontFamily: fontFamily.medium, fontSize: fontSize.xs },
+  totals: { flexDirection: 'row', gap: spacing.sm, marginVertical: spacing.sm },
+  total: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceAlt,
+    borderRadius: borderRadius.sm,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
+  },
+  totalValue: { fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text },
+  totalLabel: { fontFamily: fontFamily.regular, fontSize: fontSize.xs, color: COLORS.textMuted },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border, paddingTop: spacing.sm, gap: 4 },
+  lineHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  lineTitle: { flex: 1, fontFamily: fontFamily.medium, fontSize: fontSize.sm, color: COLORS.text },
+  lineQty: { fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text },
+  receive: {
+    marginTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  receiveHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  receiveTitle: { fontFamily: fontFamily.semiBold, fontSize: fontSize.sm, color: COLORS.text },
+  bucket: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  bucketText: { flex: 1, fontFamily: fontFamily.regular, fontSize: fontSize.sm, color: COLORS.textMuted },
+});
