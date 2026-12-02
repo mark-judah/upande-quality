@@ -72,7 +72,6 @@ export const karenDiscardApi = {
       method: 'POST',
       url: '/api/method/upande_quality.mobile.api.getDiscardRequestBuckets',
       data: { farm },
-      validateStatus: () => true,
     });
   },
 
@@ -90,7 +89,6 @@ export const karenDiscardApi = {
         ...(opts?.fromDiscardRequest ? { from_discard_request: 1 } : {}),
         ...(opts?.farm ? { farm: opts.farm } : {}),
       },
-      validateStatus: () => true,
     });
     const unwrapped = res as { data?: RawDiscardResponse } & RawDiscardResponse;
     return unwrapped.data ?? unwrapped;
