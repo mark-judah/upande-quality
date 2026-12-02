@@ -19,6 +19,12 @@ export type SeaFreightBucket = {
   varieties: string[];
   stems: number;
   received: boolean;
+  /** The sales farm the order's buckets go to. */
+  hub: string;
+  /** Received away from the hub: it is loaded and trucked there. */
+  remote: boolean;
+  loaded: boolean;
+  arrived: boolean;
 };
 
 export type SeaFreightOrder = {
@@ -29,6 +35,7 @@ export type SeaFreightOrder = {
   plannedStems: number;
   harvestedStems: number;
   receivedStems: number;
+  hub: string;
   lines: SeaFreightLine[];
   buckets: SeaFreightBucket[];
 };
@@ -42,5 +49,15 @@ export const karenSeaFreightApi = {
       params: farm ? { farm } : {},
     });
     return res?.message?.orders ?? [];
+  },
+
+  /** A received bucket scanned onto the truck to the order's sales farm. */
+  async load(bucketId: string, farm: string | null): Promise<{ transfer: string; to_farm: string }> {
+    const res = await api<{ message: { transfer: string; to_farm: string } }>({
+      method: 'POST',
+      url: '/api/method/upande_quality.api.sea_freight.load',
+      data: { bucket_id: bucketId, farm },
+    });
+    return res.message;
   },
 };

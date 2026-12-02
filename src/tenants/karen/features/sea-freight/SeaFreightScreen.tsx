@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Screen } from '@/src/core/ui/Screen';
 import { Alert } from '@/src/core/ui/Card';
 import { ProgressBar } from '@/src/core/ui/ProgressBar';
+import { Segmented } from '@/src/core/ui/Segmented';
 import { useToast } from '@/src/core/ui/Toast';
 import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
 import { focusWhenReady } from '@/src/core/scanning/focus';
@@ -33,8 +34,11 @@ function bucketFromScan(raw: string): string {
   return '';
 }
 
-/** Sea freight orders planned to this farm: scanning a bucket harvested for one receives it into the farm's
- *  receiving cold store, carrying its order and line. */
+type Mode = 'receive' | 'load';
+
+/** Sea freight orders planned to this farm. Receive: a scan receives a bucket harvested for one into the farm's
+ *  receiving cold store, carrying its order and line. Load: a received bucket is scanned onto the truck to the
+ *  order's sales farm. Never shelved. */
 export function KarenSeaFreightScreen() {
   const { station } = useUserStation();
   const farm = station?.userFarm || null;
@@ -43,6 +47,7 @@ export function KarenSeaFreightScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<Mode>('receive');
   const scanRef = useRef<ScanFieldHandle>(null);
   const { showSuccess, showError } = useToast();
   const insets = useSafeAreaInsets();
@@ -64,7 +69,10 @@ export function KarenSeaFreightScreen() {
     }, [load]),
   );
 
-  const waiting = orders.some((o) => o.buckets.some((b) => !b.received));
+  const toReceive = orders.reduce((n, o) => n + o.buckets.filter((b) => !b.received).length, 0);
+  const toLoad = orders.reduce((n, o) => n + o.buckets.filter((b) => b.received && b.remote && !b.loaded).length, 0);
+  const anyRemote = orders.some((o) => o.buckets.some((b) => b.remote));
+  const waiting = mode === 'receive' ? toReceive > 0 : toLoad > 0;
   useFocusEffect(
     useCallback(() => {
       if (waiting) focusWhenReady(scanRef);
@@ -90,6 +98,10 @@ export function KarenSeaFreightScreen() {
       showError(`Bucket ${id} is not on a sea freight order.`);
       return;
     }
+    if (mode === 'load') {
+      await loadBucket(o, b);
+      return;
+    }
     if (b.received) {
       showError(`Bucket ${b.bucket} is already received.`);
       return;
@@ -113,6 +125,32 @@ export function KarenSeaFreightScreen() {
     }
   };
 
+  const loadBucket = async (o: SeaFreightOrder, b: SeaFreightOrder['buckets'][number]) => {
+    if (!b.received) {
+      showError(`Bucket ${b.bucket} is not received yet.`);
+      return;
+    }
+    if (!b.remote) {
+      showError(`Bucket ${b.bucket} is already at ${b.hub || 'the sales farm'}.`);
+      return;
+    }
+    if (b.loaded) {
+      showError(`Bucket ${b.bucket} is already loaded.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await karenSeaFreightApi.load(b.bucket, farm);
+      showSuccess(`${b.bucket} loaded for ${r.to_farm} · ${o.orderName || o.customer}`);
+      await load();
+    } catch (err) {
+      showError(mapAxiosError(err).message);
+    } finally {
+      setBusy(false);
+      focusWhenReady(scanRef);
+    }
+  };
+
   return (
     <Screen
       title="Sea Freight"
@@ -124,10 +162,20 @@ export function KarenSeaFreightScreen() {
     >
       <View style={s.pinned}>
         {!loading && !error && orders.length === 0 ? <Alert tone="info">No open sea freight orders.</Alert> : null}
+        {anyRemote ? (
+          <Segmented
+            value={mode}
+            onChange={(m) => setMode(m)}
+            options={[
+              { value: 'receive', label: 'Receive', count: toReceive },
+              { value: 'load', label: 'Load', count: toLoad },
+            ]}
+          />
+        ) : null}
         {waiting ? (
           <ScanField
             ref={scanRef}
-            label="Scan bucket to receive"
+            label={mode === 'load' ? 'Scan bucket to load' : 'Scan bucket to receive'}
             onScan={onScan}
             placeholder="Scan bucket QR"
             editable={!busy}
@@ -152,6 +200,8 @@ export function KarenSeaFreightScreen() {
 function OrderCard({ order: o }: { order: SeaFreightOrder }) {
   const [open, setOpen] = useState(false);
   const received = o.buckets.filter((b) => b.received).length;
+  const remote = o.buckets.filter((b) => b.remote);
+  const loaded = remote.filter((b) => b.loaded).length;
   return (
     <View style={s.order}>
       <View style={s.head}>
@@ -185,19 +235,30 @@ function OrderCard({ order: o }: { order: SeaFreightOrder }) {
       {o.buckets.length ? (
         <View style={s.receive}>
           <Pressable style={s.receiveHead} onPress={() => setOpen((v) => !v)} hitSlop={6}>
-            <Text style={s.receiveTitle}>{`Received ${received} / ${o.buckets.length} buckets`}</Text>
+            <Text style={s.receiveTitle}>
+              {`Received ${received} / ${o.buckets.length} buckets`}
+              {remote.length ? ` · Loaded ${loaded} / ${remote.length}` : ''}
+            </Text>
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMuted} />
           </Pressable>
           {open
             ? o.buckets.map((b) => (
                 <View key={b.bucket} style={s.bucket}>
                   <Ionicons
-                    name={b.received ? 'checkmark-circle' : 'ellipse-outline'}
+                    name={b.arrived ? 'flag' : b.loaded ? 'car' : b.received ? 'checkmark-circle' : 'ellipse-outline'}
                     size={18}
                     color={b.received ? COLORS.success : COLORS.textMuted}
                   />
                   <Text style={[s.bucketText, b.received && { color: COLORS.text }]}>
-                    {[b.bucket, b.varieties.join(', '), `${fmt(b.stems)} stems`, b.greenhouse].filter(Boolean).join(' · ')}
+                    {[
+                      b.bucket,
+                      b.varieties.join(', '),
+                      `${fmt(b.stems)} stems`,
+                      b.greenhouse,
+                      b.arrived ? `at ${b.hub}` : b.loaded ? `on the way to ${b.hub}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 </View>
               ))
@@ -210,12 +271,15 @@ function OrderCard({ order: o }: { order: SeaFreightOrder }) {
 
 function StatusPill({ order }: { order: SeaFreightOrder }) {
   const waiting = order.buckets.some((b) => !b.received);
+  const toLoad = order.buckets.some((b) => b.remote && !b.loaded);
   const [label, color] =
     order.buckets.length === 0
       ? ['Harvesting', COLORS.textMuted]
       : waiting
         ? ['To receive', COLORS.warn]
-        : ['Received', COLORS.success];
+        : toLoad
+          ? ['To load', COLORS.warn]
+          : ['Received', COLORS.success];
   return (
     <View style={[s.pill, { borderColor: color }]}>
       <Text style={[s.pillText, { color }]}>{label}</Text>
