@@ -52,6 +52,7 @@ import {
   ridingOnlyOpls,
   stopBuckets,
   stopReady,
+  roadTripForDay,
   type OrderGroup,
   type TrolleyOpl,
   type PlannedTrip,
@@ -365,12 +366,14 @@ export function KarenBucketRequestsScreen({ userFarm }: { userFarm: string }) {
   // Tomorrow) — a truck can carry several days' orders.
   const roadTrips = useMemo(
     () =>
-      completedTrips.filter(
-        (t) =>
-          t.status === 'Dispatched' &&
-          (!selectedTrip || t.tripId === selectedTrip.tripId) &&
-          (!deliveryDate || t.orders.some((o) => !o.deliveryDate || o.deliveryDate === deliveryDate)),
-      ),
+      completedTrips
+        .filter(
+          (t) =>
+            t.status === 'Dispatched' &&
+            (!selectedTrip || t.tripId === selectedTrip.tripId) &&
+            (!deliveryDate || t.orders.some((o) => !o.deliveryDate || o.deliveryDate === deliveryDate)),
+        )
+        .map((t) => roadTripForDay(t, deliveryDate)),
     [completedTrips, deliveryDate, selectedTrip],
   );
   const transitAt = useRef(0);

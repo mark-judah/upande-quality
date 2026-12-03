@@ -14,6 +14,7 @@ import {
   type NotFoundReport,
   type PlannedTrip,
   type PlannedTripStop,
+  type PlannedTripOrder,
   type ReplacementCandidate,
   type ReplaceReason,
   type ReplaceCorrection,
@@ -216,11 +217,16 @@ export function isQualityBTrip(tripId: string | null | undefined): boolean {
  *  collects a farm for every sales farm (each sales farm's buckets on trolleys of their own), so they wait together.
  *  The sales farm shows only when they all go to the same one.
  *  `qualityB`: the Quality B picklists, listed under their own group (qualityBTrips) instead. */
-function awaitingTruckTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: Set<string>): PlannedTrip[] {
+function awaitingTruckTrips(
+  requests: OrderGroup[],
+  trips: PlannedTrip[],
+  qualityB: Set<string>,
+  held: OrderGroup['opls'] = [],
+): PlannedTrip[] {
   const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
-  const opls = requests
-    .flatMap((g) => g.opls)
-    .filter((o) => !onTrip.has(o.oplName) && o.asap === 0 && !qualityB.has(o.oplName));
+  const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
+    (o) => !onTrip.has(o.oplName) && o.asap === 0 && !qualityB.has(o.oplName),
+  );
   if (!opls.length) return [];
   // downloaded before orders carried their sales farm: the hub's (the only one, mostly)
   const fallback = knownSalesFarm();
@@ -229,10 +235,17 @@ function awaitingTruckTrips(requests: OrderGroup[], trips: PlannedTrip[], qualit
 }
 
 /** The Quality B orders still at this farm with no trip, one group per sales farm: loaded onto the truck the farm picks. */
-function qualityBTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: Set<string>): PlannedTrip[] {
+function qualityBTrips(
+  requests: OrderGroup[],
+  trips: PlannedTrip[],
+  qualityB: Set<string>,
+  held: OrderGroup['opls'] = [],
+): PlannedTrip[] {
   if (!qualityB.size) return [];
   const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
-  const opls = requests.flatMap((g) => g.opls).filter((o) => qualityB.has(o.oplName) && !onTrip.has(o.oplName));
+  const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
+    (o) => qualityB.has(o.oplName) && !onTrip.has(o.oplName),
+  );
   const bySales = new Map<string, typeof opls>();
   const fallback = knownSalesFarm();
   for (const o of opls) {
@@ -240,6 +253,26 @@ function qualityBTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: S
     bySales.set(k, [...(bySales.get(k) ?? []), o]);
   }
   return [...bySales.keys()].sort().map((k) => awaitingTruckTrip(`${QUALITY_B_TRIP}:${k}`, k, bySales.get(k)!));
+}
+
+/** Orders whose every bucket here is on a trolley (they leave the requests list) and not yet on a truck: they stay
+ *  in their no-truck group until a truck takes them, as an order on a planned trip stays on its trip. */
+function heldOnTrolley(trolley: TrolleyOpl[], scheduled: Set<string>): OrderGroup['opls'] {
+  return trolley
+    .filter((o) => !o.loadedToTruck && !o.inTransit && !o.arrived && scheduled.has(o.oplName))
+    .map((o) => ({
+      oplName: o.oplName,
+      orderName: o.orderName || o.oplName,
+      createdOn: o.createdOn,
+      customer: o.customer,
+      deliveryDate: '',
+      salesFarm: o.salesFarm,
+      total: o.buckets.length,
+      scanned: o.buckets.filter((b) => b.scanned).length,
+      asap: 0,
+      scheduled: true,
+      buckets: o.buckets,
+    }));
 }
 
 function awaitingTruckTrip(tripId: string, salesFarm: string, opls: OrderGroup['opls']): PlannedTrip {
@@ -381,6 +414,54 @@ export function ridingOnlyOpls(trip: PlannedTrip | null | undefined): Set<string
 /** Every bucket planned at this stop is on the truck: the server's flag, else the counts. */
 export function stopReady(stop: PlannedTripStop): boolean {
   return stop.ready ?? (stopBuckets(stop) > 0 && stop.loaded + stop.transit + stop.shelved >= stopBuckets(stop));
+}
+
+/** A trip as the picked delivery date sees it: only that day's orders (and any with no date), and this farm's stop
+ *  counted from them -- a truck carries several days' orders, and the farm works one day at a time. */
+export function tripForDay(t: PlannedTrip, day: string): PlannedTrip {
+  if (!day) return t;
+  const orders = (t.orders ?? []).filter((o) => !o.deliveryDate || o.deliveryDate === day);
+  if (orders.length === (t.orders ?? []).length) return t;
+  const n = (o: PlannedTripOrder) => o.onTrip ?? o.total;
+  const sum = (f: (o: PlannedTripOrder) => number) => orders.reduce((a, o) => a + (f(o) || 0), 0);
+  const gone = (t.orders ?? []).filter((o) => !orders.includes(o)).reduce((a, o) => a + (n(o) || 0), 0);
+  const total = sum(n);
+  const trolley = sum((o) => o.trolley);
+  const loaded = sum((o) => o.loaded);
+  const transit = sum((o) => o.transit);
+  const shelved = sum((o) => o.shelved);
+  return {
+    ...t,
+    orders,
+    farmBuckets: total,
+    tripBuckets: Math.max(total, (t.tripBuckets || 0) - gone),
+    stops: (t.stops ?? []).map((st) =>
+      st.isYou
+        ? {
+            ...st,
+            planned: total,
+            buckets: total,
+            total,
+            trolley,
+            loaded,
+            transit,
+            shelved,
+            awaiting: Math.max(0, total - trolley - loaded - transit - shelved),
+            doneCount: Math.min(st.doneCount, total),
+          }
+        : st,
+    ),
+  };
+}
+
+/** A trip on the road as the picked delivery date sees it: only that day's orders, its counts from them. */
+export function roadTripForDay(t: CompletedTrip, day: string): CompletedTrip {
+  if (!day) return t;
+  const orders = t.orders.filter((o) => !o.deliveryDate || o.deliveryDate === day);
+  if (orders.length === t.orders.length) return t;
+  const planned = orders.reduce((a, o) => a + (o.buckets || 0), 0);
+  const loaded = orders.reduce((a, o) => a + (o.loaded || 0), 0);
+  return { ...t, orders, planned, loaded, leftBehind: Math.max(0, planned - loaded) };
 }
 
 export function stopBuckets(stop: { buckets?: number; total: number; planned: number }): number {
@@ -988,19 +1069,21 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
       .map((g) => ({ ...g, opls: g.opls.filter((o) => o.scheduled && (scheduled.has(o.oplName) || o.asap > 0)) }))
       .filter((g) => g.opls.length > 0);
     const notScheduled = get().showUnscheduled ? waitingGroups(allRequests, trolley) : [];
-    // Trips are shown whole, as the server counts them (the screen lists every delivery
-    // date: a truck carries several days' orders).
+    // A truck carries several days' orders: with a date picked, each trip shows only that day's (tripForDay).
     // Scheduled orders with no truck yet: one more "trip" the farm prepares on trolleys.
     // A request date picked: only the trips carrying an order requested that day (the lists are
     // already that day's: the local database filters them).
     const day = get().deliveryDate;
     const dayOpls = new Set([...allRequests.flatMap((g) => g.opls), ...trolley, ...inTransit].map((o) => o.oplName));
-    const dayTrips = day ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))) : allTrips;
+    const dayTrips = day
+      ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))).map((t) => tripForDay(t, day))
+      : allTrips;
     const qualityB = new Set(schedules.filter((sc) => sc.qualityB).map((sc) => sc.oplName));
+    const held = heldOnTrolley(trolley, scheduled);
     const plannedTrips = [
       ...dayTrips,
-      ...awaitingTruckTrips(requests, dayTrips, qualityB),
-      ...qualityBTrips(requests, dayTrips, qualityB),
+      ...awaitingTruckTrips(requests, dayTrips, qualityB, held),
+      ...qualityBTrips(requests, dayTrips, qualityB, held),
     ];
     // The open trip: still planned and its stop here still open, else back to Trips.
     const sel = get().selectedTripId;
@@ -1331,17 +1414,6 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
         return {
           ok: false,
           message: `Trolley ${trolley} already holds ${ft ? `${tripTitle(ft)}'s` : `${foreign.orderName}'s`} buckets — scan an empty trolley for ${tripTitle(trip)}.`,
-        };
-      }
-      // One trolley, one sales farm: a trip carrying several sales farms' orders loads each
-      // sales farm's buckets on trolleys of its own, so each is taken off whole where it goes.
-      const goesTo = new Set(free.map((r) => r.salesFarm || '').filter(Boolean));
-      const onTrolley = held.find((r) => r.salesFarm && goesTo.size && !goesTo.has(r.salesFarm));
-      if (onTrolley && goesTo.size) {
-        const to = [...goesTo][0];
-        return {
-          ok: false,
-          message: `${id.toUpperCase()} goes to ${to} — Trolley ${trolley} holds ${onTrolley.salesFarm} buckets. Scan a ${to} trolley.`,
         };
       }
     }
