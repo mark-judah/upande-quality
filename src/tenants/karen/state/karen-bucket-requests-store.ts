@@ -216,11 +216,16 @@ export function isQualityBTrip(tripId: string | null | undefined): boolean {
  *  collects a farm for every sales farm (each sales farm's buckets on trolleys of their own), so they wait together.
  *  The sales farm shows only when they all go to the same one.
  *  `qualityB`: the Quality B picklists, listed under their own group (qualityBTrips) instead. */
-function awaitingTruckTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: Set<string>): PlannedTrip[] {
+function awaitingTruckTrips(
+  requests: OrderGroup[],
+  trips: PlannedTrip[],
+  qualityB: Set<string>,
+  held: OrderGroup['opls'] = [],
+): PlannedTrip[] {
   const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
-  const opls = requests
-    .flatMap((g) => g.opls)
-    .filter((o) => !onTrip.has(o.oplName) && o.asap === 0 && !qualityB.has(o.oplName));
+  const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
+    (o) => !onTrip.has(o.oplName) && o.asap === 0 && !qualityB.has(o.oplName),
+  );
   if (!opls.length) return [];
   // downloaded before orders carried their sales farm: the hub's (the only one, mostly)
   const fallback = knownSalesFarm();
@@ -229,10 +234,17 @@ function awaitingTruckTrips(requests: OrderGroup[], trips: PlannedTrip[], qualit
 }
 
 /** The Quality B orders still at this farm with no trip, one group per sales farm: loaded onto the truck the farm picks. */
-function qualityBTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: Set<string>): PlannedTrip[] {
+function qualityBTrips(
+  requests: OrderGroup[],
+  trips: PlannedTrip[],
+  qualityB: Set<string>,
+  held: OrderGroup['opls'] = [],
+): PlannedTrip[] {
   if (!qualityB.size) return [];
   const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
-  const opls = requests.flatMap((g) => g.opls).filter((o) => qualityB.has(o.oplName) && !onTrip.has(o.oplName));
+  const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
+    (o) => qualityB.has(o.oplName) && !onTrip.has(o.oplName),
+  );
   const bySales = new Map<string, typeof opls>();
   const fallback = knownSalesFarm();
   for (const o of opls) {
@@ -240,6 +252,26 @@ function qualityBTrips(requests: OrderGroup[], trips: PlannedTrip[], qualityB: S
     bySales.set(k, [...(bySales.get(k) ?? []), o]);
   }
   return [...bySales.keys()].sort().map((k) => awaitingTruckTrip(`${QUALITY_B_TRIP}:${k}`, k, bySales.get(k)!));
+}
+
+/** Orders whose every bucket here is on a trolley (they leave the requests list) and not yet on a truck: they stay
+ *  in their no-truck group until a truck takes them, as an order on a planned trip stays on its trip. */
+function heldOnTrolley(trolley: TrolleyOpl[], scheduled: Set<string>): OrderGroup['opls'] {
+  return trolley
+    .filter((o) => !o.loadedToTruck && !o.inTransit && !o.arrived && scheduled.has(o.oplName))
+    .map((o) => ({
+      oplName: o.oplName,
+      orderName: o.orderName || o.oplName,
+      createdOn: o.createdOn,
+      customer: o.customer,
+      deliveryDate: '',
+      salesFarm: o.salesFarm,
+      total: o.buckets.length,
+      scanned: o.buckets.filter((b) => b.scanned).length,
+      asap: 0,
+      scheduled: true,
+      buckets: o.buckets,
+    }));
 }
 
 function awaitingTruckTrip(tripId: string, salesFarm: string, opls: OrderGroup['opls']): PlannedTrip {
@@ -997,10 +1029,11 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
     const dayOpls = new Set([...allRequests.flatMap((g) => g.opls), ...trolley, ...inTransit].map((o) => o.oplName));
     const dayTrips = day ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))) : allTrips;
     const qualityB = new Set(schedules.filter((sc) => sc.qualityB).map((sc) => sc.oplName));
+    const held = heldOnTrolley(trolley, scheduled);
     const plannedTrips = [
       ...dayTrips,
-      ...awaitingTruckTrips(requests, dayTrips, qualityB),
-      ...qualityBTrips(requests, dayTrips, qualityB),
+      ...awaitingTruckTrips(requests, dayTrips, qualityB, held),
+      ...qualityBTrips(requests, dayTrips, qualityB, held),
     ];
     // The open trip: still planned and its stop here still open, else back to Trips.
     const sel = get().selectedTripId;
