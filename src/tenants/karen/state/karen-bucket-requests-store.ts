@@ -14,6 +14,7 @@ import {
   type NotFoundReport,
   type PlannedTrip,
   type PlannedTripStop,
+  type PlannedTripOrder,
   type ReplacementCandidate,
   type ReplaceReason,
   type ReplaceCorrection,
@@ -413,6 +414,54 @@ export function ridingOnlyOpls(trip: PlannedTrip | null | undefined): Set<string
 /** Every bucket planned at this stop is on the truck: the server's flag, else the counts. */
 export function stopReady(stop: PlannedTripStop): boolean {
   return stop.ready ?? (stopBuckets(stop) > 0 && stop.loaded + stop.transit + stop.shelved >= stopBuckets(stop));
+}
+
+/** A trip as the picked delivery date sees it: only that day's orders (and any with no date), and this farm's stop
+ *  counted from them -- a truck carries several days' orders, and the farm works one day at a time. */
+export function tripForDay(t: PlannedTrip, day: string): PlannedTrip {
+  if (!day) return t;
+  const orders = (t.orders ?? []).filter((o) => !o.deliveryDate || o.deliveryDate === day);
+  if (orders.length === (t.orders ?? []).length) return t;
+  const n = (o: PlannedTripOrder) => o.onTrip ?? o.total;
+  const sum = (f: (o: PlannedTripOrder) => number) => orders.reduce((a, o) => a + (f(o) || 0), 0);
+  const gone = (t.orders ?? []).filter((o) => !orders.includes(o)).reduce((a, o) => a + (n(o) || 0), 0);
+  const total = sum(n);
+  const trolley = sum((o) => o.trolley);
+  const loaded = sum((o) => o.loaded);
+  const transit = sum((o) => o.transit);
+  const shelved = sum((o) => o.shelved);
+  return {
+    ...t,
+    orders,
+    farmBuckets: total,
+    tripBuckets: Math.max(total, (t.tripBuckets || 0) - gone),
+    stops: (t.stops ?? []).map((st) =>
+      st.isYou
+        ? {
+            ...st,
+            planned: total,
+            buckets: total,
+            total,
+            trolley,
+            loaded,
+            transit,
+            shelved,
+            awaiting: Math.max(0, total - trolley - loaded - transit - shelved),
+            doneCount: Math.min(st.doneCount, total),
+          }
+        : st,
+    ),
+  };
+}
+
+/** A trip on the road as the picked delivery date sees it: only that day's orders, its counts from them. */
+export function roadTripForDay(t: CompletedTrip, day: string): CompletedTrip {
+  if (!day) return t;
+  const orders = t.orders.filter((o) => !o.deliveryDate || o.deliveryDate === day);
+  if (orders.length === t.orders.length) return t;
+  const planned = orders.reduce((a, o) => a + (o.buckets || 0), 0);
+  const loaded = orders.reduce((a, o) => a + (o.loaded || 0), 0);
+  return { ...t, orders, planned, loaded, leftBehind: Math.max(0, planned - loaded) };
 }
 
 export function stopBuckets(stop: { buckets?: number; total: number; planned: number }): number {
@@ -1020,14 +1069,15 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
       .map((g) => ({ ...g, opls: g.opls.filter((o) => o.scheduled && (scheduled.has(o.oplName) || o.asap > 0)) }))
       .filter((g) => g.opls.length > 0);
     const notScheduled = get().showUnscheduled ? waitingGroups(allRequests, trolley) : [];
-    // Trips are shown whole, as the server counts them (the screen lists every delivery
-    // date: a truck carries several days' orders).
+    // A truck carries several days' orders: with a date picked, each trip shows only that day's (tripForDay).
     // Scheduled orders with no truck yet: one more "trip" the farm prepares on trolleys.
     // A request date picked: only the trips carrying an order requested that day (the lists are
     // already that day's: the local database filters them).
     const day = get().deliveryDate;
     const dayOpls = new Set([...allRequests.flatMap((g) => g.opls), ...trolley, ...inTransit].map((o) => o.oplName));
-    const dayTrips = day ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))) : allTrips;
+    const dayTrips = day
+      ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))).map((t) => tripForDay(t, day))
+      : allTrips;
     const qualityB = new Set(schedules.filter((sc) => sc.qualityB).map((sc) => sc.oplName));
     const held = heldOnTrolley(trolley, scheduled);
     const plannedTrips = [
