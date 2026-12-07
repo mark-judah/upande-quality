@@ -1631,7 +1631,12 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
       // Loaded: back to the Trips page. The trip may now be dispatched (last stop loaded)
       // and leave the plan -- that is the point, not a "no longer planned" notice.
       set({ selectedTripId: null, tripOpls: [], tripCounts: null, tripNotice: null, activeTrolleyId: null });
-      await get().refresh();
+      // The trip the truck now carries them on (a Quality B or unplanned load gets its trip only now,
+      // on the server) with its Send to button: fetch the plan, not just the saved copy, or the
+      // Trips page stays empty until the next reload.
+      const farm = db.activeFarm();
+      const fresh = farm ? await get().loadPlannedTrips(farm).catch(() => ({ ok: false })) : { ok: false };
+      if (!fresh.ok) await get().refresh();
       const what = opls.length === 1 ? opls[0].orderName : `${opls.length} orders`;
       return {
         ok: true,
