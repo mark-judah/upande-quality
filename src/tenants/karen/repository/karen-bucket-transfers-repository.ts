@@ -2,6 +2,7 @@ import {
   karenBucketTransfersApi,
   type RawInTransitBucket,
   type RawInTransitGroup,
+  type RawTrolleyArrival,
 } from '../api/karen-bucket-transfers-api';
 
 /** A transferred bucket as the UI consumes it. */
@@ -13,6 +14,8 @@ export type TransferBucket = {
   shelf: string;
   shelved: boolean;
   issued: boolean;
+  /** At the packhouse: its trolley scanned in (or shelved). */
+  arrived: boolean;
 };
 
 /** Order-level shelving status → drives the tabs and the incoming/arrived label. */
@@ -29,6 +32,7 @@ export type TransferGroup = {
   total: number;
   shelvedCount: number;
   issuedCount: number;
+  arrivedCount: number;
   status: TransferStatus;
   buckets: TransferBucket[];
   /** Its team's place on the Packhouse Schedule (0 = not scheduled) and the team. */
@@ -68,6 +72,7 @@ function mapBucket(r: RawInTransitBucket): TransferBucket {
     shelf: r.shelf ?? '',
     shelved: !!r.shelved,
     issued: !!r.issued,
+    arrived: !!(r.arrived || r.shelved || r.issued),
   };
 }
 
@@ -104,6 +109,8 @@ function mapGroup(r: RawInTransitGroup): TransferGroup {
     total,
     shelvedCount,
     issuedCount,
+    arrivedCount:
+      typeof r.arrived_count === 'number' ? r.arrived_count : buckets.filter((b) => b.arrived).length,
     status: statusOf(buckets, shelvedCount, issuedCount, total),
     buckets,
     schedule: Number(r.schedule ?? 0) || 0,
@@ -113,7 +120,98 @@ function mapGroup(r: RawInTransitGroup): TransferGroup {
   };
 }
 
+export type TrolleyBucket = {
+  bucket: string;
+  orders: string[];
+  variety: string;
+  stemLength: string;
+  stems: number;
+  arrived: boolean;
+  shelved: boolean;
+  sequence: number;
+  farm: string;
+};
+export type TrolleyTeam = { team: string; buckets: TrolleyBucket[]; total: number; arrived: number };
+export type TrolleyArrival = {
+  trolley: string;
+  /** The remote farm(s) its buckets came from. */
+  farms: string[];
+  teams: TrolleyTeam[];
+  total: number;
+  arrived: number;
+  /** 'count': how many were received physically is asked first; 'confirm': all received,
+   *  one bucket is scanned to confirm; 'scan': fewer received, each one is scanned;
+   *  'done': nothing left to bring in. */
+  mode: 'count' | 'confirm' | 'scan' | 'done';
+  /** How many QC received physically. */
+  counted: number | null;
+};
+export type ReceivedTrolley = { trolley: string; farms: string[]; total: number; arrived: number; lastScan: string };
+
+export type TrolleyOutcome =
+  | ({ kind: 'ok'; message: string; already: boolean; scan: boolean | null; confirm: boolean; submitted: string[] } & Omit<
+      TrolleyArrival,
+      'mode' | 'counted'
+    >)
+  | { kind: 'error'; message: string };
+
+function mapTrolley(raw: RawTrolleyArrival, trolleyId: string): TrolleyOutcome {
+  const m = raw.message;
+  if (!m || !Array.isArray(m.teams)) return { kind: 'error', message: serverMessage(raw) };
+  return {
+    kind: 'ok',
+    trolley: m.trolley ?? trolleyId,
+    farms: m.farms ?? [],
+    teams: m.teams.map((t) => ({
+      team: t.team ?? '',
+      total: t.total ?? (t.buckets ?? []).length,
+      arrived: t.arrived ?? 0,
+      buckets: (t.buckets ?? []).map((b) => ({
+        bucket: b.bucket,
+        orders: b.orders ?? [],
+        variety: b.variety ?? '',
+        stemLength: b.stem_length ?? '',
+        stems: Number(b.stems ?? 0),
+        arrived: !!b.arrived,
+        shelved: !!b.shelved,
+        sequence: Number(b.sequence ?? 0),
+        farm: b.farm ?? '',
+      })),
+    })),
+    total: m.total ?? 0,
+    arrived: m.arrived ?? 0,
+    already: !!m.already,
+    scan: typeof m.scan === 'boolean' ? m.scan : null,
+    confirm: !!m.confirm,
+    submitted: m.submitted ?? [],
+    message: m.message ?? '',
+  };
+}
+
 export const karenBucketTransfersRepository = {
+  async trolleyBuckets(trolleyId: string): Promise<TrolleyOutcome> {
+    return mapTrolley(await karenBucketTransfersApi.trolleyBuckets(trolleyId), trolleyId);
+  },
+
+  async receivedTrolleys(farm?: string): Promise<ReceivedTrolley[]> {
+    const raw = await karenBucketTransfersApi.receivedTrolleys(farm);
+    return (raw.message?.trolleys ?? []).map((t) => ({
+      trolley: t.trolley,
+      farms: t.farms ?? [],
+      total: t.total ?? 0,
+      arrived: t.arrived ?? 0,
+      lastScan: t.last_scan ?? '',
+    }));
+  },
+
+  async countTrolley(trolleyId: string, count: number, farm?: string, bucket?: string): Promise<TrolleyOutcome> {
+    return mapTrolley(await karenBucketTransfersApi.countTrolley(trolleyId, count, farm, bucket), trolleyId);
+  },
+
+  async markBucketArrived(trolleyId: string, bucket: string, farm?: string): Promise<TrolleyOutcome> {
+    return mapTrolley(await karenBucketTransfersApi.markBucketArrived(trolleyId, bucket, farm), trolleyId);
+  },
+
   async receiveQualityB(oplName: string): Promise<ReceiveOutcome> {
     const raw = await karenBucketTransfersApi.receiveQualityB(oplName);
     const m = raw.message;
