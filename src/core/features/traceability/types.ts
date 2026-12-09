@@ -184,8 +184,45 @@ export type BucketJourneys = {
   earlier: BucketJourney[];
 };
 
+/** A bucket on a shelf right now (a mixed bucket: one per variety). */
+export type ShelfBucket = {
+  bucketId: string;
+  variety: string;
+  stemLength: string;
+  stems: number;
+  greenhouse: string;
+  shelvedOn: string;
+  harvestDate: string;
+  ageDays: number | null;
+  user: string;
+  /** Orders holding its stems (not issued). */
+  orders: { order: string; salesOrder: string; stems: number }[];
+};
+
+/** A bucket shelved onto the shelf, or taken off it (Shelving Log). */
+export type ShelfMove = {
+  bucketId: string;
+  variety: string;
+  stemLength: string;
+  stems: number;
+  reason: string;
+  shelvedOn: string;
+  removedOn: string;
+  user: string;
+};
+
+export type ShelfTraceability = {
+  shelf: string;
+  farm: string;
+  capacity: number;
+  buckets: number;
+  onShelf: ShelfBucket[];
+  /** Newest first. */
+  history: ShelfMove[];
+};
+
 export type TraceabilitySnapshot = {
-  kind: 'bucket' | 'bunch' | 'box';
+  kind: 'bucket' | 'bunch' | 'box' | 'shelf';
   roseType: RoseType;
   bucketId: string;
   bunchId: string;
@@ -205,14 +242,20 @@ export type TraceabilitySnapshot = {
   allocation: BucketAllocationSnapshot | null;
   /** Populated only when kind === 'box'. */
   box?: BoxTraceability | null;
+  /** Populated only when kind === 'shelf'. */
+  shelf?: ShelfTraceability | null;
   /** The bucket's journeys: the current one and up to 5 before it. */
   journeys?: BucketJourneys | null;
+  /** The shelf the bucket is on right now ('' or absent: on no shelf), and its farm. */
+  currentShelf?: string;
+  currentShelfFarm?: string;
 };
 
 export type TraceabilityQuery =
   | { kind: 'bucket'; id: string }
   | { kind: 'bunch'; id: string }
-  | { kind: 'box'; id: string };
+  | { kind: 'box'; id: string }
+  | { kind: 'shelf'; id: string };
 
 /** Traceability is read-only by design — actions live in the Replacement feature. */
 export interface TraceabilityRepository {

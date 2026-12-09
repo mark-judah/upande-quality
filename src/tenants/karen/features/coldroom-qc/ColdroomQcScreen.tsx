@@ -95,7 +95,7 @@ export function KarenColdroomQcScreen() {
           <ScanField
             ref={scanRef}
             onScan={onScan}
-            placeholder="Scan or type bucket ID"
+            placeholder="Scan bucket QR"
             editable={!scanning}
           />
           {scanError ? <Text style={s.errorText}>{scanError}</Text> : null}
@@ -103,11 +103,17 @@ export function KarenColdroomQcScreen() {
 
         {scanning && !bucket ? (
           <Card>
-            <View style={s.rowBetween}>
-              <Text style={[s.bucketId, s.shrink]} numberOfLines={1}>
-                {scanningId ?? ''}
-              </Text>
-              <Skeleton width={78} height={20} radius={10} />
+            <View style={s.headPair}>
+              <View style={s.shrink}>
+                <Text style={s.bucketId} numberOfLines={1}>
+                  {scanningId ?? ''}
+                </Text>
+                <Text style={s.headLabel}>Bucket</Text>
+              </View>
+              <View style={s.headRight}>
+                <Skeleton width={78} height={20} radius={6} />
+                <Text style={s.headLabel}>Shelf</Text>
+              </View>
             </View>
             <View style={{ height: 10 }} />
             {[0, 1, 2, 3, 4].map((i) => (
@@ -123,16 +129,27 @@ export function KarenColdroomQcScreen() {
           <>
             {/* BUCKET DETAILS */}
             <Card>
-              <View style={s.rowBetween}>
-                <Text style={[s.bucketId, s.shrink]} numberOfLines={1}>
-                  {bucket.bucketId}
-                </Text>
-                {bucket.isShelved ? (
-                  <Text style={s.shelvedBadge}>{bucket.shelf || 'shelved'}</Text>
-                ) : (
-                  <Text style={s.coldBadge} numberOfLines={1}>
-                    {bucket.sourceWarehouse.replace(/ - [A-Z]+$/, '') || 'in coldroom'}
+              <View style={s.headPair}>
+                <View style={s.shrink}>
+                  <Text style={s.bucketId} numberOfLines={1}>
+                    {bucket.bucketId}
                   </Text>
+                  <Text style={s.headLabel}>Bucket</Text>
+                </View>
+                {bucket.isShelved ? (
+                  <View style={s.headRight}>
+                    <Text style={s.shelvedBadge} numberOfLines={1}>
+                      {bucket.shelf || 'Shelved'}
+                    </Text>
+                    <Text style={s.headLabel}>Shelf</Text>
+                  </View>
+                ) : (
+                  <View style={[s.headRight, s.shrink]}>
+                    <Text style={s.coldBadge} numberOfLines={1}>
+                      {bucket.sourceWarehouse.replace(/ - [A-Z]+$/, '') || 'Not shelved'}
+                    </Text>
+                    <Text style={s.headLabel}>Cold store</Text>
+                  </View>
                 )}
               </View>
               <View style={{ height: 10 }} />
@@ -238,8 +255,11 @@ const s = StyleSheet.create({
   errorText: { fontFamily: fontFamily.regular, fontSize: scaleFont(12), color: 'red', marginTop: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shrink: { flexShrink: 1 },
-  bucketId: { fontFamily: fontFamily.bold, color: COLORS.text, fontSize: scaleFont(16) },
-  shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.primary },
+  bucketId: { fontFamily: fontFamily.bold, color: COLORS.text, fontSize: scaleFont(20) },
+  headPair: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  headRight: { alignItems: 'flex-end' },
+  headLabel: { fontFamily: fontFamily.medium, color: COLORS.textMuted, fontSize: scaleFont(12), marginTop: 2 },
+  shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(20), color: COLORS.primary },
   coldBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.textMuted, flexShrink: 1, textAlign: 'right' },
   detailRow: {
     flexDirection: 'row',

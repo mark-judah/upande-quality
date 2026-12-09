@@ -70,6 +70,9 @@ export type RawTraceabilitySnapshot = {
   stages?: RawJourneyStage[];
   warnings?: string[];
   allocation?: RawAllocation | null;
+  /** The shelf the bucket is on right now (blank: on no shelf), and that shelf's farm. */
+  current_shelf?: string;
+  current_shelf_farm?: string;
   /** Remote transfers the bucket was trucked in (farm → packhouse), newest first. */
   remote_transfers?: RawRemoteTransfer[];
   error?: string;
@@ -162,7 +165,48 @@ export type RawBucketJourneys = {
   journeys?: RawBucketJourney[];
 };
 
+export type RawShelfTraceability = {
+  status?: string;
+  message?: string;
+  shelf?: string;
+  farm?: string;
+  capacity?: number;
+  buckets?: number;
+  on_shelf?: {
+    bucket_id?: string;
+    variety?: string;
+    stem_length?: string;
+    stems?: number;
+    greenhouse?: string;
+    shelved_on?: string;
+    harvest_date?: string;
+    age_days?: number | null;
+    user?: string;
+    orders?: { order?: string; sales_order?: string; stems?: number }[];
+  }[];
+  history?: {
+    bucket_id?: string;
+    variety?: string;
+    stem_length?: string;
+    stems?: number;
+    reason?: string;
+    shelved_on?: string;
+    removed_on?: string;
+    user?: string;
+  }[];
+};
+
 export const karenTraceabilityApi = {
+  /** What is on a shelf now and its latest moves. */
+  async shelf(shelf: string): Promise<RawShelfTraceability> {
+    const res = await api<{ message?: RawShelfTraceability }>({
+      method: 'POST',
+      url: '/api/method/upande_quality.mobile.api.getShelfTraceability',
+      data: { shelf },
+    });
+    return res.message ?? {};
+  },
+
   /** The bucket's latest `limit` journeys (oldest first), as the Bucket Journey page draws them. */
   async journeys(bucket_id: string, limit = 6): Promise<RawBucketJourneys> {
     const res = await api<{ message?: RawBucketJourneys }>({

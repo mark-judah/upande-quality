@@ -237,6 +237,8 @@ export type RawPlannedTripsResponse = {
     group_by_order?: number;
     /** 1: the orders are listed under the packing team they are for. */
     group_by_team?: number;
+    /** The one grouping ticked in Production Settings: 'team', 'order', 'variety', or 'none' (one plain list). */
+    group_by?: string;
   };
 };
 

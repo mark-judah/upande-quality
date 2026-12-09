@@ -254,6 +254,8 @@ export type FetchPlannedTripsOutcome =
       groupByOrder: boolean;
       /** Production Settings lists the orders under their packing team. */
       groupByTeam: boolean;
+      /** No grouping ticked in Production Settings: one plain list of the buckets. */
+      groupFlat: boolean;
     }
   | { kind: 'error'; message: string };
 
@@ -560,6 +562,7 @@ export const karenBucketRequestsRepository = {
         showUnscheduled: m.show_unscheduled == null ? true : !!m.show_unscheduled,
         groupByOrder: !!m.group_by_order,
         groupByTeam: !!m.group_by_team,
+        groupFlat: m.group_by === 'none',
       };
     }
     return { kind: 'error', message: m.message ?? 'Failed to load planned trips.' };

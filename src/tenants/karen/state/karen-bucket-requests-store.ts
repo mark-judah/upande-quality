@@ -68,6 +68,8 @@ type State = {
   groupByOrder: boolean;
   /** Production Settings: the orders listed under the packing team they are for. */
   groupByTeam: boolean;
+  /** No grouping ticked in Production Settings: one plain list of the buckets. */
+  groupFlat: boolean;
   reqCount: number;
   trolleyCount: number;
   /** Buckets scanned onto trolleys of all requested (the Trolley tab's x/n). */
@@ -976,6 +978,7 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
   showUnscheduled: true,
   groupByOrder: false,
   groupByTeam: false,
+  groupFlat: false,
   reqCount: 0,
   trolleyCount: 0,
   scannedBuckets: 0,
@@ -1211,7 +1214,7 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
         if (trips.kind === 'ok') {
           await db.replacePlannedTrips(trips.trips);
           await db.replaceSchedules(trips.schedules);
-          patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam });
+          patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam, groupFlat: trips.groupFlat });
           await db.applyServerStates(trips.oplStates);
           await prune(items, trips.known);
         }
@@ -1248,7 +1251,7 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
       }
       await db.replacePlannedTrips(trips.trips);
       await db.replaceSchedules(trips.schedules);
-      patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam });
+      patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam, groupFlat: trips.groupFlat });
       await db.applyServerStates(trips.oplStates);
       await get().refresh();
       set({ loadingTrips: false });
@@ -1322,7 +1325,7 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
       if (trips.kind === 'ok') {
         await db.replacePlannedTrips(trips.trips);
         await db.replaceSchedules(trips.schedules);
-        patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam });
+        patch({ showUnscheduled: trips.showUnscheduled, groupByOrder: trips.groupByOrder, groupByTeam: trips.groupByTeam, groupFlat: trips.groupFlat });
         await db.applyServerStates(trips.oplStates);
         if (alloc.kind === 'ok') await prune(alloc.items, trips.known);
       }
