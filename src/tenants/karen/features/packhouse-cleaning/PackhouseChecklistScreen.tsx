@@ -80,7 +80,7 @@ export function PackhouseChecklistScreen({
 
   return (
     <Screen title={title} scroll={false}>
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.xxl }} keyboardShouldPersistTaps="handled">
         <Card>
           <Text style={s.section}>WHERE &amp; WHEN</Text>
           <View style={{ height: 8 }} />

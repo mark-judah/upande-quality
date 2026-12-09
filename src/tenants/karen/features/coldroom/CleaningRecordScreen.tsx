@@ -102,7 +102,7 @@ export function KarenCleaningRecordScreen({ userFarm }: { userFarm: string }) {
 
   return (
     <Screen title="Coldroom Cleaning" scroll={false}>
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

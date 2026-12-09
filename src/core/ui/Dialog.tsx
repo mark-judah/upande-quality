@@ -75,7 +75,7 @@ export function Dialog({
             )
           ) : null}
           {children ? (
-            <ScrollView
+            <ScrollView showsVerticalScrollIndicator={false}
               style={s.body}
               contentContainerStyle={s.bodyContent}
               keyboardShouldPersistTaps="handled"
@@ -155,7 +155,7 @@ export function BottomSheet({
               <Ionicons name="close" size={20} color={COLORS.textSecondary} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={s.sheetBody}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false} contentContainerStyle={s.sheetBody}>
             {children}
           </ScrollView>
         </View>

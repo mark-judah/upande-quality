@@ -120,7 +120,7 @@ export function ConfigureStationScreen({ next }: Props) {
               autoCorrect={false}
             />
             {greenhouseFocused && farm && greenhouseSuggestions.length > 0 ? (
-              <ScrollView
+              <ScrollView showsVerticalScrollIndicator={false}
                 style={s.suggestions}
                 keyboardShouldPersistTaps="handled"
                 nestedScrollEnabled

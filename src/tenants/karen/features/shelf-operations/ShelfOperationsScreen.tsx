@@ -428,7 +428,7 @@ export function KarenShelfOperationsScreen({
             </Card>
           ) : null}
 
-          <FlatList<StockTakeScanRow>
+          <FlatList<StockTakeScanRow> showsVerticalScrollIndicator={false}
             style={s.flex}
             data={stockTakeScans}
             keyExtractor={(row) => String(row.id)}
@@ -516,7 +516,7 @@ export function KarenShelfOperationsScreen({
           </Card>
 
           {clearShelfId && !clearShelfLoading ? (
-            <FlatList<ShelfClearItem>
+            <FlatList<ShelfClearItem> showsVerticalScrollIndicator={false}
               style={s.flex}
               data={clearShelfItems}
               keyExtractor={(item) => item.name}

@@ -88,7 +88,7 @@ export function KarenTemperatureLogScreen({ userFarm }: { userFarm: string }) {
 
   return (
     <Screen title="Cold Store Temperature" scroll={false}>
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: spacing.xxl }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

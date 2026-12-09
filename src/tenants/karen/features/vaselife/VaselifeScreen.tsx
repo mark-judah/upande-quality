@@ -196,7 +196,7 @@ export function VaselifeScreen() {
       onRetry={loadInitialData}
       scroll={false}
     >
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -649,7 +649,7 @@ function AddReasonModal({
           autoCapitalize="none"
           style={s.modalSearch}
         />
-        <SectionList
+        <SectionList showsVerticalScrollIndicator={false}
           sections={sections}
           keyExtractor={(item) => item}
           stickySectionHeadersEnabled

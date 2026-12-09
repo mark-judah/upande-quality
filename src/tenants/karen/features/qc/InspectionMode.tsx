@@ -497,7 +497,7 @@ function AddConcernModal({
           autoCapitalize="none"
           style={s.modalSearch}
         />
-        <FlatList
+        <FlatList showsVerticalScrollIndicator={false}
           data={filtered}
           keyExtractor={(item) => item.value}
           ItemSeparatorComponent={() => <View style={s.modalSep} />}

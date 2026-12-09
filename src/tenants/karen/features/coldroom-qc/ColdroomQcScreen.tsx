@@ -81,7 +81,7 @@ export function KarenColdroomQcScreen() {
       onRetry={loadInitialData}
       scroll={false}
     >
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={loading} onRefresh={loadInitialData} />}

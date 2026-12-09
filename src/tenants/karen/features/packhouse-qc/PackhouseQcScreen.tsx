@@ -1564,7 +1564,7 @@ function GradingReplaceModal({
         <ModalHeader title={title} onClose={onClose} />
 
         {state.phase === 'scan' ? (
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <Text style={s.muted}>
               Scan the rejected bunch&apos;s sticker to identify the bucket it was found in. The
               replacement will be sourced against that exact bucket.
@@ -1603,7 +1603,7 @@ function GradingReplaceModal({
             <SkeletonCards cards={3} rows={1} />
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
 
             {state.destinationBucket ? (
@@ -2212,7 +2212,7 @@ function PickerModal({
           style={s.modalSearch}
         />
         {grouped ? (
-          <SectionList
+          <SectionList showsVerticalScrollIndicator={false}
             sections={toPickerSections(filtered)}
             keyExtractor={(item) => item.value}
             ItemSeparatorComponent={() => <View style={s.modalSep} />}
@@ -2229,7 +2229,7 @@ function PickerModal({
             ListEmptyComponent={<Text style={s.modalEmpty}>No matches.</Text>}
           />
         ) : (
-          <FlatList
+          <FlatList showsVerticalScrollIndicator={false}
             data={filtered}
             keyExtractor={(item) => item.value}
             ItemSeparatorComponent={() => <View style={s.modalSep} />}

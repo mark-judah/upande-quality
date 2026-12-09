@@ -106,7 +106,7 @@ export function KarenFreeShelvesScreen() {
         {loading && shelves.length === 0 ? (
           <Skeleton height={64} />
         ) : (
-          <FlatList
+          <FlatList showsVerticalScrollIndicator={false}
             data={visible}
             keyExtractor={(item) => `${item.farm}|${item.shelfId}`}
             renderItem={renderItem}
