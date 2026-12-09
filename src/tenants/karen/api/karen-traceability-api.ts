@@ -73,6 +73,8 @@ export type RawTraceabilitySnapshot = {
   /** The shelf the bucket is on right now (blank: on no shelf), and that shelf's farm. */
   current_shelf?: string;
   current_shelf_farm?: string;
+  /** On no shelf: the last shelf it was actually on (Shelving Log). */
+  last_shelf?: string;
   /** Remote transfers the bucket was trucked in (farm → packhouse), newest first. */
   remote_transfers?: RawRemoteTransfer[];
   error?: string;

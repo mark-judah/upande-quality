@@ -482,10 +482,13 @@ const TONE_COLOR: Record<string, string> = {
  *  state under it ("Allocated, not issued"), so the shelf and the state show together. */
 function WhereNow({ data }: { data: TraceabilitySnapshot }) {
   const style = STATUS_STYLE[data.status] ?? STATUS_STYLE.Harvested;
-  const state = data.journeys?.current?.state || '';
+  const rawState = data.journeys?.current?.state || '';
   const tone = data.journeys?.current ? TONE_COLOR[data.journeys.current.tone] : undefined;
-  const lastShelf = !data.currentShelf ? data.allocation?.shelfLocation || '' : '';
+  // never the allocation record's shelf: it is set at allocation and goes stale when the bucket moves
+  const lastShelf = !data.currentShelf ? data.lastShelf || '' : '';
   const shelf = data.currentShelf || lastShelf;
+  // the state often names the shelf ("On shelf CHP-G13M"): under that same shelf it just says "On shelf"
+  const state = shelf && rawState.toLowerCase().includes(shelf.toLowerCase()) ? 'On shelf' : rawState;
   if (!shelf && !state) {
     return (
       <View style={[s.badge, { backgroundColor: style.bg }]}>

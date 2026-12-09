@@ -249,6 +249,8 @@ export type TraceabilitySnapshot = {
   /** The shelf the bucket is on right now ('' or absent: on no shelf), and its farm. */
   currentShelf?: string;
   currentShelfFarm?: string;
+  /** On no shelf: the last shelf it was actually on. */
+  lastShelf?: string;
 };
 
 export type TraceabilityQuery =

@@ -166,6 +166,7 @@ function toSnapshot(raw: RawTraceabilitySnapshot, query: TraceabilityQuery): Tra
     allocation: toAllocation(raw.allocation),
     currentShelf: raw.current_shelf || '',
     currentShelfFarm: raw.current_shelf_farm || '',
+    lastShelf: raw.last_shelf || '',
   };
 }
 
