@@ -1,20 +1,19 @@
 import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
 import { COLORS, fontFamily, scaleFont } from '@/src/core/theme';
 import { Button } from '@/src/core/ui/Button';
-import { ModalHeader } from '@/src/core/ui/Dialog';
 import { Card } from '@/src/core/ui/Card';
+import { SearchSelect } from '@/src/core/ui/SearchSelect';
+import { Segmented } from '@/src/core/ui/Segmented';
 import { Screen } from '@/src/core/ui/Screen';
 import { Skeleton } from '@/src/core/ui/Skeleton';
 import { useToast } from '@/src/core/ui/Toast';
 import { useKarenColdroomQcStore } from '@/src/tenants/karen/state/karen-coldroom-qc-store';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
-  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -25,7 +24,6 @@ export function KarenColdroomQcScreen() {
   const loading = useKarenColdroomQcStore((s) => s.loading);
   const loadError = useKarenColdroomQcStore((s) => s.loadError);
   const parameters = useKarenColdroomQcStore((s) => s.parameters);
-  const categories = useKarenColdroomQcStore((s) => s.categories);
   const loadInitialData = useKarenColdroomQcStore((s) => s.loadInitialData);
 
   const scanning = useKarenColdroomQcStore((s) => s.scanning);
@@ -34,6 +32,8 @@ export function KarenColdroomQcScreen() {
   const scanBucket = useKarenColdroomQcStore((s) => s.scanBucket);
 
   const rejects = useKarenColdroomQcStore((s) => s.rejects);
+  const mode = useKarenColdroomQcStore((s) => s.mode);
+  const setMode = useKarenColdroomQcStore((s) => s.setMode);
   const addReject = useKarenColdroomQcStore((s) => s.addReject);
   const removeReject = useKarenColdroomQcStore((s) => s.removeReject);
   const setRejectStems = useKarenColdroomQcStore((s) => s.setRejectStems);
@@ -44,7 +44,6 @@ export function KarenColdroomQcScreen() {
 
   const { showSuccess, showError } = useToast();
   const scanRef = useRef<ScanFieldHandle>(null);
-  const [addOpen, setAddOpen] = useState(false);
 
   useEffect(() => {
     loadInitialData();
@@ -65,11 +64,14 @@ export function KarenColdroomQcScreen() {
     }
   };
 
-  const total = rejects.reduce((sum, r) => sum + (Number(r.stems) || 0), 0);
+  const wholeBucket = mode === 'bucket';
   const available = bucket?.availableStems ?? 0;
+  const total = wholeBucket
+    ? (rejects.length ? available : 0)
+    : rejects.reduce((sum, r) => sum + (Number(r.stems) || 0), 0);
   const overLimit = !!bucket && total > available;
   const usedReasons = new Set(rejects.map((r) => r.reason));
-  const availableReasons = parameters.filter((p) => !usedReasons.has(p.name));
+  const reasonOptions = parameters.filter((p) => !usedReasons.has(p.name)).map((p) => p.name);
 
   return (
     <Screen
@@ -138,12 +140,27 @@ export function KarenColdroomQcScreen() {
 
             {/* REJECTIONS */}
             <Card>
-              <Text style={s.section}>REJECT STEMS</Text>
-              <Text style={s.hint}>Add each issue and the number of stems affected.</Text>
+              <Segmented
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'stems', label: 'Stems' },
+                  { value: 'bucket', label: 'Whole bucket' },
+                ]}
+              />
               <View style={{ height: 12 }} />
+              <SearchSelect
+                label="Reason"
+                iconName="alert-circle-outline"
+                value={wholeBucket ? (rejects[0]?.reason ?? null) : null}
+                options={reasonOptions}
+                placeholder="Search reason"
+                onChange={addReject}
+              />
 
               {rejects.length > 0 ? (
                 <>
+                  <View style={{ height: 12 }} />
                   <View style={s.headerRow}>
                     <Text style={[s.headerText, { flex: 1 }]}>REASON</Text>
                     <Text style={[s.headerText, s.stemsCol]}>STEMS</Text>
@@ -154,14 +171,18 @@ export function KarenColdroomQcScreen() {
                       <Text style={s.reasonText} numberOfLines={2}>
                         {r.reasonLabel}
                       </Text>
-                      <TextInput
-                        value={r.stems}
-                        onChangeText={(v) => setRejectStems(r.id, v)}
-                        placeholder="0"
-                        placeholderTextColor={COLORS.textMuted}
-                        keyboardType="number-pad"
-                        style={[s.stemsInput, s.stemsCol]}
-                      />
+                      {wholeBucket ? (
+                        <Text style={[s.totalValue, s.stemsCol]}>{available}</Text>
+                      ) : (
+                        <TextInput
+                          value={r.stems}
+                          onChangeText={(v) => setRejectStems(r.id, v)}
+                          placeholder="0"
+                          placeholderTextColor={COLORS.textMuted}
+                          keyboardType="number-pad"
+                          style={[s.stemsInput, s.stemsCol]}
+                        />
+                      )}
                       <Pressable onPress={() => removeReject(r.id)} hitSlop={8} style={s.removeCol}>
                         <MaterialCommunityIcons name="close-circle" size={22} color={COLORS.textMuted} />
                       </Pressable>
@@ -179,28 +200,11 @@ export function KarenColdroomQcScreen() {
                     </Text>
                   ) : null}
                 </>
-              ) : (
-                <View style={s.emptyBox}>
-                  <MaterialCommunityIcons name="flower-tulip-outline" size={24} color={COLORS.textMuted} />
-                  <Text style={s.emptyText}>No stems rejected yet.</Text>
-                </View>
-              )}
-
-              <View style={{ height: 12 }} />
-              <Pressable
-                style={[s.addRow, availableReasons.length === 0 && { opacity: 0.4 }]}
-                disabled={availableReasons.length === 0}
-                onPress={() => setAddOpen(true)}
-              >
-                <MaterialCommunityIcons name="plus-circle-outline" size={20} color={COLORS.primary} />
-                <Text style={s.addText}>
-                  {availableReasons.length === 0 ? 'All reasons added' : 'Add Reason'}
-                </Text>
-              </Pressable>
+              ) : null}
             </Card>
 
             <Button
-              label={submitting ? 'Saving…' : 'SAVE COLDROOM REJECT'}
+              label={submitting ? 'Saving…' : wholeBucket ? 'REJECT WHOLE BUCKET' : 'SAVE COLDROOM REJECT'}
               onPress={onSubmit}
               loading={submitting}
               disabled={!canSubmit()}
@@ -210,16 +214,6 @@ export function KarenColdroomQcScreen() {
         ) : null}
       </ScrollView>
 
-      <AddReasonModal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        reasons={availableReasons}
-        categoryOrder={categories}
-        onPick={(name) => {
-          addReject(name);
-          setAddOpen(false);
-        }}
-      />
     </Screen>
   );
 }
@@ -230,74 +224,6 @@ function DetailRow({ label, value, strong }: { label: string; value: string; str
       <Text style={s.detailLabel}>{label}</Text>
       <Text style={[s.detailValue, strong && s.detailValueStrong]}>{value || '—'}</Text>
     </View>
-  );
-}
-
-function AddReasonModal({
-  open,
-  onClose,
-  reasons,
-  categoryOrder,
-  onPick,
-}: {
-  open: boolean;
-  onClose: () => void;
-  reasons: { name: string; label: string; category: string }[];
-  categoryOrder: string[];
-  onPick: (name: string) => void;
-}) {
-  const [search, setSearch] = useState('');
-  const q = search.trim().toLowerCase();
-  const filtered = q ? reasons.filter((r) => r.label.toLowerCase().includes(q)) : reasons;
-
-  // Bucket into sections, ordered by the backend's category order (unknown
-  // categories are appended alphabetically at the end).
-  const byCat = new Map<string, { name: string; label: string }[]>();
-  filtered.forEach((r) => {
-    const cat = r.category || 'Other';
-    const arr = byCat.get(cat) ?? [];
-    arr.push({ name: r.name, label: r.label });
-    byCat.set(cat, arr);
-  });
-  const orderedCats = [
-    ...categoryOrder.filter((c) => byCat.has(c)),
-    ...[...byCat.keys()].filter((c) => !categoryOrder.includes(c)).sort(),
-  ];
-  const sections = orderedCats.map((c) => ({
-    title: c,
-    data: (byCat.get(c) ?? []).slice().sort((a, b) => a.label.localeCompare(b.label)),
-  }));
-
-  return (
-    <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
-        <ModalHeader title="Add Reason" onClose={onClose} />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search reason…"
-          placeholderTextColor={COLORS.textMuted}
-          autoCapitalize="none"
-          style={s.modalSearch}
-        />
-        <SectionList
-          sections={sections}
-          keyExtractor={(item) => item.name}
-          stickySectionHeadersEnabled
-          keyboardShouldPersistTaps="handled"
-          renderSectionHeader={({ section }) => (
-            <Text style={s.modalSectionHeader}>{section.title}</Text>
-          )}
-          renderItem={({ item }) => (
-            <Pressable onPress={() => onPick(item.name)} style={s.modalRow}>
-              <Text style={s.modalRowText}>{item.label}</Text>
-            </Pressable>
-          )}
-          ItemSeparatorComponent={() => <View style={s.modalSep} />}
-          ListEmptyComponent={<Text style={s.modalEmpty}>No matches.</Text>}
-        />
-      </View>
-    </Modal>
   );
 }
 
@@ -353,36 +279,4 @@ const s = StyleSheet.create({
   },
   totalLabel: { flexShrink: 1, fontFamily: fontFamily.semiBold, fontSize: scaleFont(13), color: COLORS.text },
   totalValue: { fontFamily: fontFamily.bold, fontSize: scaleFont(15), color: COLORS.text },
-  emptyBox: { alignItems: 'center', paddingVertical: 18, gap: 6 },
-  emptyText: { fontFamily: fontFamily.regular, fontSize: scaleFont(13), color: COLORS.textMuted },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
-  addText: { flexShrink: 1, fontFamily: fontFamily.semiBold, fontSize: scaleFont(14), color: COLORS.primary },
-  modalRoot: { flex: 1, backgroundColor: COLORS.surface },
-  modalSearch: {
-    fontFamily: fontFamily.regular,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: scaleFont(15),
-    color: COLORS.text,
-  },
-  modalRow: { paddingHorizontal: 16, paddingVertical: 14 },
-  modalSectionHeader: {
-    fontFamily: fontFamily.bold,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    fontSize: scaleFont(12),
-    
-    letterSpacing: 0.4,
-    color: COLORS.textMuted,
-    backgroundColor: '#F5F5F5',
-    textTransform: 'uppercase',
-  },
-  modalSep: { height: StyleSheet.hairlineWidth, backgroundColor: COLORS.border },
-  modalRowText: { fontFamily: fontFamily.regular, fontSize: scaleFont(15), color: COLORS.text },
-  modalEmpty: { padding: 16, color: COLORS.textMuted },
 });

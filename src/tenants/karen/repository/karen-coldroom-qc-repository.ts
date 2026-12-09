@@ -73,9 +73,13 @@ export const karenColdroomQcRepository = {
     }
   },
 
-  async save(bucketId: string, failures: { reason: string; stems: number }[]): Promise<SaveOutcome> {
+  async save(
+    bucketId: string,
+    failures: { reason: string; stems: number }[],
+    wholeBucket = false,
+  ): Promise<SaveOutcome> {
     try {
-      const res = await karenColdroomQcApi.save(bucketId, failures);
+      const res = await karenColdroomQcApi.save(bucketId, failures, wholeBucket);
       const m = res.message ?? res.data ?? {};
       if (m.status === 'success' && m.quality_reporting) {
         return {

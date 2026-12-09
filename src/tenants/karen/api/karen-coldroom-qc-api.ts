@@ -60,11 +60,12 @@ export const karenColdroomQcApi = {
   save(
     bucketId: string,
     failures: { reason: string; stems: number }[],
+    wholeBucket = false,
   ): Promise<Envelope<RawColdroomSave>> {
     return api<Envelope<RawColdroomSave>>({
       method: 'POST',
       url: '/api/method/upande_quality.mobile.api.saveColdroomReject',
-      data: { bucket_id: bucketId, failures: JSON.stringify(failures) },
+      data: { bucket_id: bucketId, failures: JSON.stringify(failures), whole_bucket: wholeBucket ? 1 : 0 },
       validateStatus: () => true,
       timeout: 120000,
     });

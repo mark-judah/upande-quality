@@ -9,6 +9,8 @@ import {
 /** One reject line: a QC parameter (reason) + the stems rejected for it. */
 export type ColdroomRejectRow = { id: number; reason: string; reasonLabel: string; stems: string };
 
+export type RejectMode = 'stems' | 'bucket';
+
 export type SubmitOutcome = { kind: 'ok'; message: string } | { kind: 'error'; message: string };
 
 type State = {
@@ -22,11 +24,13 @@ type State = {
   bucket: ColdroomBucket | null;
 
   rejects: ColdroomRejectRow[];
+  mode: RejectMode;
 
   submitting: boolean;
 
   loadInitialData: () => Promise<void>;
   scanBucket: (raw: string) => Promise<{ ok: boolean; message?: string }>;
+  setMode: (mode: RejectMode) => void;
   addReject: (reasonName: string) => void;
   removeReject: (id: number) => void;
   setRejectStems: (id: number, v: string) => void;
@@ -47,6 +51,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   bucket: null,
 
   rejects: [],
+  mode: 'stems',
 
   submitting: false,
 
@@ -69,9 +74,12 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
       set({ scanning: false, scanError: outcome.message });
       return { ok: false, message: outcome.message };
     }
-    set({ scanning: false, bucket: outcome.bucket, rejects: [] });
+    set({ scanning: false, bucket: outcome.bucket, rejects: [], mode: 'stems' });
     return { ok: true };
   },
+
+  setMode: (mode) =>
+    set((s) => ({ mode, rejects: mode === 'bucket' ? s.rejects.slice(0, 1) : s.rejects })),
 
   addReject: (reasonName) =>
     set((s) => {
@@ -79,7 +87,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
       const p = s.parameters.find((x) => x.name === reasonName);
       return {
         rejects: [
-          ...s.rejects,
+          ...(s.mode === 'bucket' ? [] : s.rejects),
           {
             id: s.rejects.reduce((m, r) => Math.max(m, r.id), 0) + 1,
             reason: reasonName,
@@ -102,6 +110,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   canSubmit: () => {
     const s = get();
     if (s.submitting || !s.bucket) return false;
+    if (s.mode === 'bucket') return s.rejects.length === 1 && s.bucket.availableStems > 0;
     const total = s.rejects.reduce((sum, r) => sum + (Number(r.stems) || 0), 0);
     if (total <= 0) return false;
     // Client-side over-rejection guard (backend also enforces).
@@ -112,6 +121,21 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   submit: async () => {
     const s = get();
     if (!s.bucket) return { kind: 'error', message: 'Scan a bucket first.' };
+    if (s.mode === 'bucket') {
+      if (s.rejects.length !== 1) return { kind: 'error', message: 'Pick one reason.' };
+      set({ submitting: true });
+      const whole = await karenColdroomQcRepository.save(
+        s.bucket.bucketId,
+        [{ reason: s.rejects[0].reason, stems: s.bucket.availableStems }],
+        true,
+      );
+      if (whole.kind === 'ok') {
+        set({ submitting: false, bucket: null, rejects: [], mode: 'stems' });
+        return { kind: 'ok', message: whole.message };
+      }
+      set({ submitting: false });
+      return { kind: 'error', message: whole.message };
+    }
     const failures = s.rejects
       .map((r) => ({ reason: r.reason, stems: Number(r.stems) || 0 }))
       .filter((r) => r.reason && r.stems > 0);
@@ -134,5 +158,5 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
     return { kind: 'error', message: outcome.message };
   },
 
-  reset: () => set({ bucket: null, rejects: [], scanError: null }),
+  reset: () => set({ bucket: null, rejects: [], mode: 'stems', scanError: null }),
 }));
