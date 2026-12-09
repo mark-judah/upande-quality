@@ -493,7 +493,6 @@ function WhereNow({ data }: { data: TraceabilitySnapshot }) {
       </View>
     );
   }
-  const farm = data.currentShelf ? data.currentShelfFarm : data.allocation?.shelfFarm;
   return (
     <View style={s.whereNow}>
       {shelf ? (
@@ -501,9 +500,7 @@ function WhereNow({ data }: { data: TraceabilitySnapshot }) {
           {shelf.toUpperCase()}
         </Text>
       ) : null}
-      <Text style={s.whereFarm} numberOfLines={1}>
-        {[lastShelf ? 'Last shelf' : '', farm || ''].filter(Boolean).join(' · ')}
-      </Text>
+      {lastShelf ? <Text style={s.whereFarm}>Last shelf</Text> : null}
       {state ? (
         <Text style={[s.whereState, { color: tone ?? COLORS.text }]} numberOfLines={2}>
           {state}
@@ -542,14 +539,6 @@ function JourneysView({ journeys, part }: { journeys: BucketJourneys; part: 'cur
     <>
       {part === 'current' ? (
       <Card title={`Journey ${cur.number} · current`}>
-        <Text style={[s.jState, { color: TONE_COLOR[cur.tone] ?? COLORS.text }]}>{cur.state || '—'}</Text>
-        {cur.stateDetail ? <Text style={s.stageDetail}>{cur.stateDetail}</Text> : null}
-        <Text style={s.jMeta}>
-          {[cur.variety, cur.stemLength, cur.stems ? `${cur.stems} stems` : '', cur.farm]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-        <View style={{ height: 12 }} />
         <JourneySteps journey={cur} />
       </Card>
       ) : null}
