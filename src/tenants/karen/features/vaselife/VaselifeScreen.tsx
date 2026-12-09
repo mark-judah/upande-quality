@@ -22,6 +22,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Section = 'sample' | 'observation';
 
@@ -195,7 +196,7 @@ export function VaselifeScreen() {
       onRetry={loadInitialData}
       scroll={false}
     >
-      <ScrollView
+      <ScrollView showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
@@ -613,6 +614,7 @@ function AddReasonModal({
   categoryOrder: string[];
   onPick: (name: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const q = search.trim().toLowerCase();
   const filtered = q ? reasons.filter((r) => r.name.toLowerCase().includes(q)) : reasons;
@@ -637,7 +639,7 @@ function AddReasonModal({
 
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title="Add Failure Reason" onClose={onClose} />
         <TextInput
           value={search}
@@ -647,7 +649,7 @@ function AddReasonModal({
           autoCapitalize="none"
           style={s.modalSearch}
         />
-        <SectionList
+        <SectionList showsVerticalScrollIndicator={false}
           sections={sections}
           keyExtractor={(item) => item}
           stickySectionHeadersEnabled

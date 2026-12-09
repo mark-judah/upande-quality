@@ -151,7 +151,7 @@ export function Dropdown({
               </View>
             ) : null}
 
-            <FlatList
+            <FlatList showsVerticalScrollIndicator={false}
               data={filtered}
               keyExtractor={(it) => it.value}
               ItemSeparatorComponent={() => <View style={s.sep} />}

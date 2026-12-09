@@ -19,6 +19,7 @@ export type DiscardListBucket = {
   discarded: boolean;
   discardedAt: string | null;
   discardedBy: string | null;
+  blockedReason: string | null;
 };
 
 /** One Discard Request on the work-list, with who raised and approved it. */
@@ -70,6 +71,7 @@ function mapListBucket(r: RawDiscardListBucket): DiscardListBucket {
     discarded: !!r.discarded,
     discardedAt: r.discarded_at ?? null,
     discardedBy: r.discarded_by_name || r.discarded_by || null,
+    blockedReason: r.blocked_reason || null,
   };
 }
 

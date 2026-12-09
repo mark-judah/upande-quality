@@ -14,6 +14,7 @@ export type ColdroomBucket = {
   stemsReceived: number;
   availableStems: number;
   isShelved: boolean;
+  shelf: string;
   sourceWarehouse: string;
 };
 
@@ -34,6 +35,7 @@ function toBucket(raw: RawColdroomBucket): ColdroomBucket {
     stemsReceived: Number(raw.stems_received ?? 0),
     availableStems: Number(raw.available_stems ?? 0),
     isShelved: Number(raw.is_shelved ?? 0) === 1,
+    shelf: String(raw.shelf ?? ''),
     sourceWarehouse: String(raw.source_warehouse ?? ''),
   };
 }
@@ -73,9 +75,13 @@ export const karenColdroomQcRepository = {
     }
   },
 
-  async save(bucketId: string, failures: { reason: string; stems: number }[]): Promise<SaveOutcome> {
+  async save(
+    bucketId: string,
+    failures: { reason: string; stems: number }[],
+    wholeBucket = false,
+  ): Promise<SaveOutcome> {
     try {
-      const res = await karenColdroomQcApi.save(bucketId, failures);
+      const res = await karenColdroomQcApi.save(bucketId, failures, wholeBucket);
       const m = res.message ?? res.data ?? {};
       if (m.status === 'success' && m.quality_reporting) {
         return {

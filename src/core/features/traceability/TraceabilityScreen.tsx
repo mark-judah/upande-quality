@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { Screen } from '@/src/core/ui/Screen';
 import { Card, Alert } from '@/src/core/ui/Card';
 import { SkeletonCards } from '@/src/core/ui/SkeletonCards';
+import { Button } from '@/src/core/ui/Button';
+import { BottomSheet, Dialog } from '@/src/core/ui/Dialog';
+import { useToast } from '@/src/core/ui/Toast';
 import { ScannedStamp } from '@/src/core/ui/ScannedStamp';
 import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
 import { focusWhenReady } from '@/src/core/scanning/focus';
@@ -16,6 +19,8 @@ import type {
   BucketJourneys,
   JourneyStage,
   SessionBunch,
+  ShelfBucket,
+  ShelfTraceability,
   TraceabilityQuery,
   TraceabilityRepository,
   TraceabilitySnapshot,
@@ -32,6 +37,9 @@ function parseScan(raw: string): TraceabilityQuery {
     if (parsed && typeof parsed === 'object') {
       const obj = parsed as Record<string, unknown>;
 
+      if (typeof obj.shelf === 'string' && obj.shelf.trim()) {
+        return { kind: 'shelf', id: obj.shelf.trim() };
+      }
       if (typeof obj.box_label === 'string' && obj.box_label.trim()) {
         return { kind: 'box', id: obj.box_label.trim() };
       }
@@ -54,6 +62,10 @@ function parseScan(raw: string): TraceabilityQuery {
   // A box label carries its own prefix (BOX-OPL-…); everything else is a bucket.
   if (/^box[-_]/i.test(trimmed)) {
     return { kind: 'box', id: trimmed };
+  }
+  // A shelf id is a farm prefix and a place (KPK-O12M); bucket ids have no dash.
+  if (/^[a-z]{2,4}-[a-z0-9]+$/i.test(trimmed)) {
+    return { kind: 'shelf', id: trimmed.toUpperCase() };
   }
   return { kind: 'bucket', id: trimmed };
 }
@@ -105,9 +117,9 @@ export function TraceabilityScreen({ repository }: Props) {
 
   return (
     <Screen title="Traceability">
-      <Card title="Scan a bucket, bunch or box">
+      <Card title="Scan a bucket, bunch, box or shelf">
         <Text style={s.helper}>
-          Scan a bucket, bunch or box QR to view its journey. To make changes, use the Replacement page.
+          Scan a bucket, bunch, box or shelf QR to view its journey. To make changes, use the Replacement page.
         </Text>
         <View style={{ height: 12 }} />
         <ScanField
@@ -115,7 +127,7 @@ export function TraceabilityScreen({ repository }: Props) {
           onScan={onScan}
           autoFocus
           editable={!loading}
-          placeholder="Bucket / Bunch / Box ID"
+          placeholder="Bucket / Bunch / Box / Shelf ID"
         />
       </Card>
 
@@ -127,13 +139,182 @@ export function TraceabilityScreen({ repository }: Props) {
         <Alert tone="danger">{error}</Alert>
       ) : snapshot && snapshot.kind === 'box' && snapshot.box ? (
         <BoxSnapshot box={snapshot.box} />
+      ) : snapshot && snapshot.kind === 'shelf' && snapshot.shelf ? (
+        <ShelfSnapshot
+          shelf={snapshot.shelf}
+          onBucket={(id) => fetch(repository, { kind: 'bucket', id })}
+          onClear={repository.clearShelfItem ? (item) => repository.clearShelfItem!(item) : undefined}
+          onCleared={(shelfId) => fetch(repository, { kind: 'shelf', id: shelfId })}
+        />
       ) : snapshot ? (
         <Snapshot data={snapshot} scannedBunchId={scannedKind === 'bunch' ? scannedId : null} />
       ) : (
-        <Card><Text style={s.muted}>No bucket, bunch or box scanned yet.</Text></Card>
+        <Card><Text style={s.muted}>No bucket, bunch, box or shelf scanned yet.</Text></Card>
       )}
 
     </Screen>
+  );
+}
+
+// ── Shelf traceability view ───────────────────────────────────────────────────
+
+/** A shelf: what is on it now (tap a bucket for its own traceability), then its latest moves, newest first. */
+function ShelfSnapshot({
+  shelf,
+  onBucket,
+  onClear,
+  onCleared,
+}: {
+  shelf: ShelfTraceability;
+  onBucket: (bucketId: string) => void;
+  onClear?: (shelfItem: string) => Promise<{ ok: boolean; message: string }>;
+  onCleared: (shelfId: string) => void;
+}) {
+  const full = shelf.buckets >= shelf.capacity;
+  const [info, setInfo] = useState<ShelfBucket | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const { showSuccess, showError } = useToast();
+  const clear = async () => {
+    if (!info || !onClear) return;
+    setClearing(true);
+    try {
+      const out = await onClear(info.shelfItem);
+      if (out.ok) {
+        showSuccess(`${info.bucketId.toUpperCase()} cleared from ${shelf.shelf}.`);
+        setConfirm(false);
+        setInfo(null);
+        onCleared(shelf.shelf);
+      } else {
+        showError(out.message || 'Could not clear the bucket.');
+      }
+    } catch (e) {
+      showError((e as Error)?.message || 'Could not clear the bucket.');
+    } finally {
+      setClearing(false);
+    }
+  };
+  return (
+    <>
+      <Card>
+        <View style={s.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.bucketLabel}>SHELF</Text>
+            <Text style={s.bucketId}>{shelf.shelf.toUpperCase()}</Text>
+            {shelf.farm ? <Text style={s.subId}>{shelf.farm}</Text> : null}
+          </View>
+          <View style={[s.badge, { backgroundColor: full ? '#fff3e0' : '#e6f9ee' }]}>
+            <Text style={[s.badgeText, { color: full ? '#9a5a00' : '#1a8a3a' }]}>
+              {shelf.buckets}/{shelf.capacity} buckets
+            </Text>
+          </View>
+        </View>
+      </Card>
+
+      <Card title="On the shelf now">
+        {shelf.onShelf.length === 0 ? (
+          <Text style={s.muted}>Empty.</Text>
+        ) : (
+          shelf.onShelf.map((b, i) => (
+            <Pressable
+              key={`${b.bucketId}-${b.variety}-${i}`}
+              onPress={() => onBucket(b.bucketId)}
+              style={[s.bunchRow, s.shelfBucket]}
+              accessibilityRole="button"
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={s.bunchId}>{b.bucketId.toUpperCase()}</Text>
+                <Text style={s.bucketHeadSub}>
+                  {[b.variety, b.stemLength, `${b.stems} stems`, b.ageDays != null ? `${b.ageDays}d old` : '']
+                    .filter(Boolean)
+                    .join('  ·  ')}
+                </Text>
+                <Text style={s.stageDetail}>
+                  {`Shelved ${formatDateTime(b.shelvedOn)}${b.user ? ` by ${b.user}` : ''}`}
+                </Text>
+                {b.orders.length ? (
+                  <Text style={s.stageDetail}>
+                    {b.orders.map((o) => `${o.order} (${o.stems})`).join(', ')}
+                  </Text>
+                ) : (
+                  <Text style={s.stageWho}>Not allocated</Text>
+                )}
+              </View>
+              <Pressable
+                onPress={() => setInfo(b)}
+                hitSlop={8}
+                style={s.infoBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`Info for ${b.bucketId}`}
+              >
+                <Ionicons name="information-circle-outline" size={16} color={COLORS.text} />
+                <Text style={s.infoBtnText}>Info</Text>
+              </Pressable>
+            </Pressable>
+          ))
+        )}
+      </Card>
+
+      <BottomSheet
+        visible={!!info && !confirm}
+        onClose={() => setInfo(null)}
+        title={info ? info.bucketId.toUpperCase() : ''}
+        subtitle={`On ${shelf.shelf}${shelf.farm ? ` · ${shelf.farm}` : ''}`}
+      >
+        {info ? (
+          <>
+            <Row label="Variety" value={info.variety || '—'} />
+            <Row label="Stem length" value={info.stemLength || '—'} />
+            <Row label="Stems" value={String(info.stems)} />
+            <Row label="Age" value={info.ageDays != null ? `${info.ageDays} days` : '—'} />
+            <Row label="Shelved" value={formatDateTime(info.shelvedOn)} />
+            {info.user ? <Row label="Shelved by" value={info.user} /> : null}
+            <Row
+              label="Orders"
+              value={info.orders.length ? info.orders.map((o) => `${o.order} (${o.stems})`).join(', ') : 'Not allocated'}
+            />
+            <View style={{ height: 16 }} />
+            {onClear && info.shelfItem ? (
+              <Button label="Clear from shelf" onPress={() => setConfirm(true)} style={s.clearBtn} />
+            ) : null}
+            <View style={{ height: 8 }} />
+            <Button label="Open its traceability" variant="outline" onPress={() => { const id = info.bucketId; setInfo(null); onBucket(id); }} />
+          </>
+        ) : null}
+      </BottomSheet>
+
+      <Dialog
+        visible={confirm && !!info}
+        onClose={() => setConfirm(false)}
+        busy={clearing}
+        icon={{ name: 'trash-outline', tone: 'danger' }}
+        title={`Clear ${info ? info.bucketId.toUpperCase() : ''} from ${shelf.shelf}?`}
+        subtitle="Only when the bucket is not physically on this shelf."
+        actions={
+          <>
+            <Button label="No" variant="outline" onPress={() => setConfirm(false)} disabled={clearing} style={{ flex: 1 }} />
+            <Button label={clearing ? 'Clearing…' : 'Yes, clear'} onPress={clear} loading={clearing} style={{ ...s.clearBtn, flex: 1 }} />
+          </>
+        }
+      />
+
+      {shelf.history.length > 0 && (
+        <Card title="Latest moves">
+          {shelf.history.map((h, i) => {
+            const off = !!h.removedOn && h.removedOn !== 'None';
+            return (
+              <TraceStage
+                key={`${h.bucketId}-${h.shelvedOn}-${i}`}
+                name={`${h.bucketId.toUpperCase()} · ${off ? h.reason || 'Taken off' : 'Shelved'}`}
+                date={off ? h.removedOn : h.shelvedOn}
+                lines={[h.variety, h.stemLength, h.stems ? `${h.stems} stems` : '', h.user ? `by ${h.user}` : '']}
+                isLast={i === shelf.history.length - 1}
+              />
+            );
+          })}
+        </Card>
+      )}
+    </>
   );
 }
 
@@ -316,7 +497,6 @@ function Snapshot({
   data: TraceabilitySnapshot;
   scannedBunchId: string | null;
 }) {
-  const style = STATUS_STYLE[data.status] ?? STATUS_STYLE.Harvested;
   const headerLabelId = data.kind === 'bunch' && data.bunchId ? data.bunchId : data.bucketId;
   const headerLabelTag = data.kind === 'bunch' ? 'BUNCH' : 'BUCKET';
 
@@ -325,7 +505,7 @@ function Snapshot({
 
   return (
     <>
-      <Card>
+      <Card title="Current details">
         <View style={s.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={s.bucketLabel}>{headerLabelTag}</Text>
@@ -338,13 +518,9 @@ function Snapshot({
               </Text>
             ) : null}
           </View>
-          <View style={[s.badge, { backgroundColor: style.bg }]}>
-            <Text style={[s.badgeText, { color: style.fg }]}>{data.status}</Text>
-          </View>
+          <WhereNow data={data} />
         </View>
-      </Card>
-
-      <Card title="Current details">
+        <View style={s.detailsGap} />
         <Row label="Rose type"   value={data.roseType} />
         <Row label="Variety"     value={data.variety} />
         <Row label="Farm"        value={data.farm} />
@@ -355,12 +531,24 @@ function Snapshot({
         {data.batchNo ? <Row label="Session" value={data.batchNo} small /> : null}
       </Card>
 
+      {data.journeys?.current ? (
+        <JourneysView journeys={data.journeys} part="current" />
+      ) : data.stages.length > 0 && (
+        <Card title="Journey">
+          {[...data.stages].reverse().map((stage, i, list) => (
+            <StageRow
+              key={`${stage.stage}-${i}`}
+              stage={stage}
+              isLast={i === list.length - 1}
+              varietyConsensus={varietyConsensus}
+              lengthConsensus={lengthConsensus}
+            />
+          ))}
+        </Card>
+      )}
+
       {data.bunches.length > 0 && (
-        <Card title={`Bunches in bucket (${data.bunches.length})`}>
-          <Text style={s.bunchSub}>
-            Each bunch&apos;s claim from its QR code.
-          </Text>
-          <View style={{ height: 8 }} />
+        <MoreInfo count={data.bunches.length} openAtStart={scannedBunchId !== null}>
           {data.bunches.map((bunch) => (
             <BunchRow
               key={bunch.bunchId}
@@ -369,24 +557,10 @@ function Snapshot({
               isScanned={scannedBunchId !== null && bunch.bunchId === scannedBunchId}
             />
           ))}
-        </Card>
+        </MoreInfo>
       )}
 
-      {data.journeys?.current ? (
-        <JourneysView journeys={data.journeys} />
-      ) : data.stages.length > 0 && (
-        <Card title="Journey">
-          {data.stages.map((stage, i) => (
-            <StageRow
-              key={`${stage.stage}-${i}`}
-              stage={stage}
-              isLast={i === data.stages.length - 1}
-              varietyConsensus={varietyConsensus}
-              lengthConsensus={lengthConsensus}
-            />
-          ))}
-        </Card>
-      )}
+      {data.journeys?.current ? <JourneysView journeys={data.journeys} part="earlier" /> : null}
     </>
   );
 }
@@ -398,24 +572,75 @@ const TONE_COLOR: Record<string, string> = {
   ok: COLORS.success,
 };
 
-function JourneysView({ journeys }: { journeys: BucketJourneys }) {
+/** Where the bucket is: its shelf now -- or, on no shelf, the last shelf it was allocated from -- with the journey's
+ *  state under it ("Allocated, not issued"), so the shelf and the state show together. */
+function WhereNow({ data }: { data: TraceabilitySnapshot }) {
+  const style = STATUS_STYLE[data.status] ?? STATUS_STYLE.Harvested;
+  const rawState = data.journeys?.current?.state || '';
+  const tone = data.journeys?.current ? TONE_COLOR[data.journeys.current.tone] : undefined;
+  // never the allocation record's shelf: it is set at allocation and goes stale when the bucket moves
+  const lastShelf = !data.currentShelf ? data.lastShelf || '' : '';
+  const shelf = data.currentShelf || lastShelf;
+  // the state often names the shelf ("On shelf CHP-G13M"): under that same shelf it just says "On shelf"
+  const state = shelf && rawState.toLowerCase().includes(shelf.toLowerCase()) ? 'On shelf' : rawState;
+  if (!shelf && !state) {
+    return (
+      <View style={[s.badge, { backgroundColor: style.bg }]}>
+        <Text style={[s.badgeText, { color: style.fg }]}>{data.status}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={s.whereNow}>
+      {shelf ? (
+        <Text style={[s.whereShelf, lastShelf ? s.whereShelfLast : null]} numberOfLines={1}>
+          {shelf.toUpperCase()}
+        </Text>
+      ) : null}
+      {lastShelf ? <Text style={s.whereFarm}>Last shelf</Text> : null}
+      {state ? (
+        <Text style={[s.whereState, { color: tone ?? COLORS.text }]} numberOfLines={2}>
+          {state}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** More info: the bunch QR codes' grading, closed until tapped (open at once when a bunch was scanned). */
+function MoreInfo({ count, openAtStart, children }: { count: number; openAtStart: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(openAtStart);
+  return (
+    <Card>
+      <Pressable
+        onPress={() => setOpen((v) => !v)}
+        style={s.jHead}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={s.stageName}>More info</Text>
+          <Text style={s.stageDetail}>Bunch QR grading ({count})</Text>
+        </View>
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMuted} />
+      </Pressable>
+      {open ? <View style={{ paddingTop: 8 }}>{children}</View> : null}
+    </Card>
+  );
+}
+
+function JourneysView({ journeys, part }: { journeys: BucketJourneys; part: 'current' | 'earlier' }) {
   const cur = journeys.current as BucketJourney;
   const [open, setOpen] = useState<number | null>(null);
   return (
     <>
+      {part === 'current' ? (
       <Card title={`Journey ${cur.number} · current`}>
-        <Text style={[s.jState, { color: TONE_COLOR[cur.tone] ?? COLORS.text }]}>{cur.state || '—'}</Text>
-        {cur.stateDetail ? <Text style={s.stageDetail}>{cur.stateDetail}</Text> : null}
-        <Text style={s.jMeta}>
-          {[cur.variety, cur.stemLength, cur.stems ? `${cur.stems} stems` : '', cur.farm]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-        <View style={{ height: 12 }} />
         <JourneySteps journey={cur} />
       </Card>
+      ) : null}
 
-      {journeys.earlier.length > 0 && (
+      {part === 'earlier' && journeys.earlier.length > 0 && (
         <Card title={`Earlier journeys (${journeys.earlier.length} of ${Math.max(journeys.total - 1, journeys.earlier.length)})`}>
           {journeys.earlier.map((j, i) => {
             const expanded = open === j.number;
@@ -461,10 +686,12 @@ function JourneysView({ journeys }: { journeys: BucketJourneys }) {
 
 function JourneySteps({ journey }: { journey: BucketJourney }) {
   if (!journey.steps.length) return <Text style={s.muted}>No steps recorded.</Text>;
+  // newest first: where the bucket is now is the first thing read
+  const steps = [...journey.steps].reverse();
   return (
     <>
-      {journey.steps.map((st, i) => {
-        const last = i === journey.steps.length - 1;
+      {steps.map((st, i) => {
+        const last = i === steps.length - 1;
         const dot = TONE_COLOR[st.tone];
         return (
           <View key={`${st.t}-${i}`} style={s.stageRow}>
@@ -663,6 +890,16 @@ const s = StyleSheet.create({
   bucketId:    { fontFamily: fontFamily.bold, fontSize: scaleFont(20), color: COLORS.text, marginTop: 2, letterSpacing: 1 },
   subId:       { fontFamily: fontFamily.regular, fontSize: scaleFont(12), color: COLORS.textMuted, marginTop: 4 },
   badge:       { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  shelfBucket: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoBtn:     { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border },
+  infoBtnText: { fontFamily: fontFamily.semiBold, fontSize: scaleFont(12), color: COLORS.text },
+  clearBtn:    { backgroundColor: COLORS.danger },
+  detailsGap:  { height: 1, backgroundColor: COLORS.border, marginVertical: 12 },
+  whereNow:    { alignItems: 'flex-end', maxWidth: '50%', paddingLeft: 12 },
+  whereShelf:  { fontFamily: fontFamily.bold, fontSize: scaleFont(20), color: COLORS.primary },
+  whereFarm:   { fontFamily: fontFamily.medium, fontSize: scaleFont(12), color: COLORS.textMuted, marginTop: 2 },
+  whereState:  { fontFamily: fontFamily.bold, fontSize: scaleFont(13), textAlign: 'right', marginTop: 4 },
+  whereShelfLast: { color: COLORS.textMuted },
   badgeText:   { fontFamily: fontFamily.bold, fontSize: scaleFont(13) },
 
   row:           { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 7 },

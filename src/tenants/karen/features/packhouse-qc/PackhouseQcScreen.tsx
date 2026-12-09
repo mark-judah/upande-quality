@@ -38,6 +38,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Grading / Reject teams — mirrors the Order Pick List `custom_team` options.
  *  The team filter uses these to reach orders that have no specification linked
@@ -1554,15 +1555,16 @@ function GradingReplaceModal({
   onStemsChange: (stems: number) => void;
   onConfirm: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const title = state.mode === 'bunch' ? 'Replace whole bunch' : 'Replace rejected stems';
   const canConfirm = !!state.selectedDonor && state.stems > 0 && !state.submitting && !state.loading;
   return (
     <Modal visible={state.open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title={title} onClose={onClose} />
 
         {state.phase === 'scan' ? (
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             <Text style={s.muted}>
               Scan the rejected bunch&apos;s sticker to identify the bucket it was found in. The
               replacement will be sourced against that exact bucket.
@@ -1601,7 +1603,7 @@ function GradingReplaceModal({
             <SkeletonCards cards={3} rows={1} />
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
 
             {state.destinationBucket ? (
@@ -2171,6 +2173,7 @@ function PickerModal({
   options: PickerOption[];
   onPick: (value: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const filtered = search
     ? options.filter((o) => `${o.label} ${o.subtitle ?? ''}`.toLowerCase().includes(search.toLowerCase()))
@@ -2198,7 +2201,7 @@ function PickerModal({
 
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title={title} onClose={onClose} />
         <TextInput
           value={search}
@@ -2209,7 +2212,7 @@ function PickerModal({
           style={s.modalSearch}
         />
         {grouped ? (
-          <SectionList
+          <SectionList showsVerticalScrollIndicator={false}
             sections={toPickerSections(filtered)}
             keyExtractor={(item) => item.value}
             ItemSeparatorComponent={() => <View style={s.modalSep} />}
@@ -2226,7 +2229,7 @@ function PickerModal({
             ListEmptyComponent={<Text style={s.modalEmpty}>No matches.</Text>}
           />
         ) : (
-          <FlatList
+          <FlatList showsVerticalScrollIndicator={false}
             data={filtered}
             keyExtractor={(item) => item.value}
             ItemSeparatorComponent={() => <View style={s.modalSep} />}

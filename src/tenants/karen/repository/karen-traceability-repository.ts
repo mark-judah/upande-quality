@@ -9,6 +9,7 @@ import type {
   JourneyStage,
   RoseType,
   SessionBunch,
+  ShelfTraceability,
   StageName,
   TraceabilityQuery,
   TraceabilityRepository,
@@ -24,6 +25,7 @@ import {
   type RawBunchInfo,
   type RawJourneyStage,
   type RawSessionBunch,
+  type RawShelfTraceability,
   type RawTraceabilitySnapshot,
 } from '../api/karen-traceability-api';
 
@@ -162,6 +164,9 @@ function toSnapshot(raw: RawTraceabilitySnapshot, query: TraceabilityQuery): Tra
     stages: withTransfers((raw.stages ?? []).map(toStage), transferStages(raw)),
     warnings: raw.warnings ?? [],
     allocation: toAllocation(raw.allocation),
+    currentShelf: raw.current_shelf || '',
+    currentShelfFarm: raw.current_shelf_farm || '',
+    lastShelf: raw.last_shelf || '',
   };
 }
 
@@ -264,6 +269,64 @@ function toBoxSnapshot(raw: RawBoxTraceability, query: TraceabilityQuery): Trace
   };
 }
 
+function toShelfSnapshot(raw: RawShelfTraceability): TraceabilitySnapshot {
+  if (raw.status !== 'success') throw new Error(raw.message || 'Shelf not found.');
+  const shelf: ShelfTraceability = {
+    shelf: String(raw.shelf ?? ''),
+    farm: String(raw.farm ?? ''),
+    capacity: Number(raw.capacity) || 2,
+    buckets: Number(raw.buckets) || 0,
+    onShelf: (raw.on_shelf ?? []).map((b) => ({
+      shelfItem: String(b.shelf_item ?? ''),
+      bucketId: String(b.bucket_id ?? ''),
+      variety: String(b.variety ?? ''),
+      stemLength: String(b.stem_length ?? ''),
+      stems: Number(b.stems) || 0,
+      greenhouse: String(b.greenhouse ?? ''),
+      shelvedOn: String(b.shelved_on ?? ''),
+      harvestDate: String(b.harvest_date ?? ''),
+      ageDays: typeof b.age_days === 'number' ? b.age_days : null,
+      user: String(b.user ?? ''),
+      orders: (b.orders ?? []).map((o) => ({
+        order: String(o.order ?? ''),
+        salesOrder: String(o.sales_order ?? ''),
+        stems: Number(o.stems) || 0,
+      })),
+    })),
+    history: (raw.history ?? []).map((h) => ({
+      bucketId: String(h.bucket_id ?? ''),
+      variety: String(h.variety ?? ''),
+      stemLength: String(h.stem_length ?? ''),
+      stems: Number(h.stems) || 0,
+      reason: String(h.reason ?? ''),
+      shelvedOn: String(h.shelved_on ?? ''),
+      removedOn: String(h.removed_on ?? ''),
+      user: String(h.user ?? ''),
+    })),
+  };
+  return {
+    kind: 'shelf',
+    roseType: 'Standards',
+    bucketId: '',
+    bunchId: '',
+    status: 'On Shelf',
+    variety: '—',
+    farm: shelf.farm || '—',
+    greenhouse: '—',
+    stemLength: '—',
+    numberOfStems: null,
+    date: null,
+    batchNo: '',
+    sessionSize: 0,
+    bunchInfo: null,
+    bunches: [],
+    stages: [],
+    warnings: [],
+    allocation: null,
+    shelf,
+  };
+}
+
 function toJourney(raw: RawBucketJourney): BucketJourney {
   return {
     number: Number(raw.number) || 0,
@@ -306,7 +369,15 @@ async function bucketJourneys(bucketId: string): Promise<BucketJourneys | null> 
 }
 
 export const karenTraceabilityRepository: TraceabilityRepository = {
+  async clearShelfItem(shelfItem: string): Promise<{ ok: boolean; message: string }> {
+    const out = await karenTraceabilityApi.clearShelfItem(shelfItem);
+    return { ok: out.status === 'success', message: out.message || '' };
+  },
+
   async lookup(query: TraceabilityQuery): Promise<TraceabilitySnapshot> {
+    if (query.kind === 'shelf') {
+      return toShelfSnapshot(await karenTraceabilityApi.shelf(query.id));
+    }
     if (query.kind === 'box') {
       const res = await karenTraceabilityApi.lookupBox(query.id);
       const raw = res.message ?? res.data ?? {};

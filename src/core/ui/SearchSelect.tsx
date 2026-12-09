@@ -89,7 +89,7 @@ export function SearchSelect({
                 style={s.searchInput}
               />
             </View>
-            <ScrollView
+            <ScrollView showsVerticalScrollIndicator={false}
               style={{ maxHeight: 320 }}
               keyboardShouldPersistTaps="handled"
               nestedScrollEnabled

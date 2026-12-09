@@ -40,6 +40,8 @@ export type RawDiscardListBucket = {
   discarded_at?: string;
   discarded_by?: string;
   discarded_by_name?: string;
+  /** Why the bucket can't be discarded (allocated, no longer on a shelf); absent when it can. */
+  blocked_reason?: string | null;
 };
 
 /** A Discard Request with its buckets, both to discard and already discarded. */

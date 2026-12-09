@@ -133,7 +133,7 @@ export function KarenBucketCountScreen({ userFarm }: { userFarm: string }) {
           </Card>
         ) : null}
 
-        <FlatList<BucketCountScanRow>
+        <FlatList<BucketCountScanRow> showsVerticalScrollIndicator={false}
           style={s.flex}
           data={scans}
           keyExtractor={(row) => String(row.id)}

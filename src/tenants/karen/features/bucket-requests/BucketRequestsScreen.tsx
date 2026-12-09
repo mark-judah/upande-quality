@@ -1860,6 +1860,7 @@ const RequestsTab = memo(function RequestsTab({
   const lineColor = useMemo(() => lineColors(schedules), [schedules]);
   const groupByOrder = useKarenBucketRequestsStore((st) => st.groupByOrder);
   const groupByTeam = useKarenBucketRequestsStore((st) => st.groupByTeam);
+  const groupFlat = useKarenBucketRequestsStore((st) => st.groupFlat);
   const teams = useMemo(
     () => (groupByTeam ? teamLookup(lineColor, schedules) : undefined),
     [groupByTeam, lineColor, schedules],
@@ -1955,8 +1956,8 @@ const RequestsTab = memo(function RequestsTab({
         ),
       ),
     );
-    return teamSections(rows, groupByOrder, teams, (o) => plan.pickPos.get(o) ?? Number.MAX_SAFE_INTEGER);
-  }, [scope, plan, groupByOrder, teams]);
+    return teamSections(rows, groupByOrder, teams, (o) => plan.pickPos.get(o) ?? Number.MAX_SAFE_INTEGER, groupFlat);
+  }, [scope, plan, groupByOrder, teams, groupFlat]);
 
   const waitingSorted = useMemo(() => sortWaiting(notScheduled), [notScheduled]);
   const items = useMemo((): CardItem[] => {
@@ -2871,7 +2872,8 @@ const BucketRow = memo(function BucketRow({
   sameBucket(a.b, b.b));
 
 type ListRow = { b: ReqBucket; orderName: string; onTruck?: boolean; team?: string; seq?: number };
-type ListSection = { key: string; title: string; color?: string; rows: ListRow[] };
+/** `flat`: no grouping ticked in Production Settings -- one card of every bucket, each row naming its variety. */
+type ListSection = { key: string; title: string; color?: string; rows: ListRow[]; flat?: boolean };
 
 /** Same bucket, field by field: a sync rebuilds every row from the database, so a row
  *  only re-renders when something it shows changed. */
@@ -2885,7 +2887,8 @@ function sameBucket(a: ReqBucket, b: ReqBucket): boolean {
 
 function sameSection(a: ListSection, b: ListSection): boolean {
   if (a === b) return true;
-  if (a.key !== b.key || a.title !== b.title || a.color !== b.color || a.rows.length !== b.rows.length) return false;
+  if (a.key !== b.key || a.title !== b.title || a.color !== b.color || a.flat !== b.flat || a.rows.length !== b.rows.length)
+    return false;
   for (let i = 0; i < a.rows.length; i++) {
     const x = a.rows[i];
     const y = b.rows[i];
@@ -2897,9 +2900,25 @@ function sameSection(a: ListSection, b: ListSection): boolean {
 /** A list's buckets in cards: per variety (each row "43cm(ORDER)"), or -- Production
  *  Settings > Group App Bucket Requests by Order -- per order, its varieties grouped
  *  under it (each row "43cm"). `orderRank` keeps orders in pick order. */
-function listSections(rows: ListRow[], byOrder: boolean, orderRank?: (order: string) => number): ListSection[] {
+function listSections(
+  rows: ListRow[],
+  byOrder: boolean,
+  orderRank?: (order: string) => number,
+  flat?: boolean,
+): ListSection[] {
   const stemOf = (r: ListRow) => parseFloat(r.b.stemLength) || 0;
   const rank = (o: string) => (orderRank ? orderRank(o) : 0);
+  if (flat) {
+    if (!rows.length) return [];
+    const rs = [...rows].sort(
+      (a, b) =>
+        compareShelf(a.b.shelf, b.b.shelf) ||
+        (a.b.variety || '').localeCompare(b.b.variety || '') ||
+        stemOf(a) - stemOf(b) ||
+        rank(a.orderName) - rank(b.orderName),
+    );
+    return [{ key: 'all', title: 'Buckets', rows: rs, flat: true }];
+  }
   const map = new Map<string, ListRow[]>();
   for (const r of rows) {
     const k = byOrder ? r.orderName : r.b.variety || '';
@@ -2990,8 +3009,9 @@ function teamSections(
   byOrder: boolean,
   teams?: TeamLookup,
   orderRank?: (order: string) => number,
+  flat?: boolean,
 ): (ListSection | { team: string })[] {
-  if (!teams) return listSections(rows, byOrder, orderRank);
+  if (!teams) return listSections(rows, byOrder, orderRank, flat);
   const map = new Map<string, ListRow[]>();
   for (const r of rows) {
     const team = r.team || '';
@@ -3035,8 +3055,9 @@ function TeamHead({ team, color }: { team: string; color?: string }) {
 }
 
 /** Row meta: "43cm(ORDER)" in a variety card, "43cm" in an order card. */
-function listMeta(r: ListRow, byOrder: boolean): string {
+function listMeta(r: ListRow, byOrder: boolean, flat?: boolean): string {
   const stem = bucketMeta('', r.b.stemLength);
+  if (flat) return `${r.b.variety || 'No variety'} ${stem}${r.orderName ? `(${seqLabel(r.seq)}${r.orderName})` : ''}`.trim();
   return byOrder ? stem || '—' : `${stem}${r.orderName ? `(${seqLabel(r.seq)}${r.orderName})` : ''}`;
 }
 
@@ -3078,7 +3099,7 @@ const VarietyCard = memo(function VarietyCard({
       <BucketRow
         b={r.b}
         first={i === 0 || (byOrder && list[i - 1].b.variety !== r.b.variety)}
-        meta={listMeta(r, byOrder)}
+        meta={listMeta(r, byOrder, section.flat)}
         color={r.b.varietyColor || color}
         replacingId={replacingId}
         onReplace={onReplace}
@@ -3266,7 +3287,7 @@ const TrolleyCard = memo(
                     {r.b.bucketId.toUpperCase()} ({bucketStems(r.b.qty, r.b.uom)})
                   </Text>
                   <Text style={s.bMeta} numberOfLines={1}>
-                    {listMeta(r, byOrder)}
+                    {listMeta(r, byOrder, sec.flat)}
                     {r.onTruck ? '  · on truck' : history ? `  · shelved${r.b.shelf ? ` ${r.b.shelf}` : ''} at ${hub || 'Kapkolia'}` : ''}
                     {r.b.notSynced && !r.onTruck ? <Text style={s.notSyncedMark}>  · not synced</Text> : null}
                   </Text>
@@ -3307,14 +3328,15 @@ const VarietyList = memo(function VarietyList({
   refreshControl?: ReactElement;
 }) {
   const byOrder = useKarenBucketRequestsStore((st) => st.groupByOrder);
+  const flat = useKarenBucketRequestsStore((st) => st.groupFlat);
   const items = useMemo((): CardItem[] => {
-    const cards = listSections(rows, byOrder).map((sec) => ({
+    const cards = listSections(rows, byOrder, undefined, flat).map((sec) => ({
       key: `v-${sec.key}`,
       render: () => <TrolleyCard section={sec} byOrder={byOrder} hub={hub} history={history} />,
     }));
     if (!cards.length && loading) return [{ key: 'skeleton', render: () => <SkeletonCards cards={2} /> }];
     return [...(lead ?? []), ...(cards.length || !empty ? cards : [{ key: 'empty', render: () => empty }])];
-  }, [rows, byOrder, hub, history, lead, empty, loading]);
+  }, [rows, byOrder, flat, hub, history, lead, empty, loading]);
   return <CardList items={items} header={header} footer={footer} refreshControl={refreshControl} initial={2} />;
 });
 
