@@ -65,6 +65,14 @@ export const useKarenDiscardStore = create<State>((set, get) => ({
       set({ lastOutcome: out });
       return out;
     }
+    const blocked = get()
+      .requests.flatMap((g) => g.buckets)
+      .find((b) => !b.discarded && b.blockedReason && norm(b.bucketId) === id);
+    if (!onList && blocked) {
+      const out: DiscardOutcome = { kind: 'error', message: `${bucketId}: ${blocked.blockedReason}` };
+      set({ lastOutcome: out });
+      return out;
+    }
     if (!onList) {
       const out: DiscardOutcome = {
         kind: 'error',

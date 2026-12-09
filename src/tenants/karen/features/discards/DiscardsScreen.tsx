@@ -168,6 +168,10 @@ function BucketRow({
             </Text>
           ) : null}
         </View>
+      ) : b.blockedReason ? (
+        <Text style={s.blockedText} numberOfLines={2}>
+          {b.blockedReason}
+        </Text>
       ) : (
         <Text style={s.todoText}>To discard</Text>
       )}
@@ -195,6 +199,13 @@ const s = StyleSheet.create({
   doneText: { fontFamily: fontFamily.semiBold, fontSize: fontSize.xs, color: COLORS.success ?? '#12B76A' },
   doneMeta: { fontFamily: fontFamily.regular, fontSize: scaleFont(10), color: COLORS.textMuted, marginTop: 2 },
   todoText: { fontFamily: fontFamily.semiBold, fontSize: fontSize.xs, color: COLORS.textSecondary },
+  blockedText: {
+    fontFamily: fontFamily.semiBold,
+    fontSize: fontSize.xs,
+    color: COLORS.danger,
+    maxWidth: '50%',
+    textAlign: 'right',
+  },
   empty: { alignItems: 'center', paddingVertical: spacing.lg, gap: spacing.xs },
   emptyTitle: { fontFamily: fontFamily.semiBold, fontSize: fontSize.md, color: COLORS.text },
   emptyHint: { fontFamily: fontFamily.regular, fontSize: fontSize.sm, color: COLORS.textMuted, textAlign: 'center' },
