@@ -128,7 +128,7 @@ export function KarenColdroomQcScreen() {
                   BUCKET · {bucket.bucketId}
                 </Text>
                 {bucket.isShelved ? (
-                  <Text style={s.shelvedBadge}>shelved</Text>
+                  <Text style={s.shelvedBadge}>{bucket.shelf || 'shelved'}</Text>
                 ) : (
                   <Text style={s.coldBadge}>in coldroom</Text>
                 )}
@@ -137,7 +137,6 @@ export function KarenColdroomQcScreen() {
               <DetailRow label="Farm" value={bucket.farm} />
               <DetailRow label="Greenhouse" value={bucket.greenhouse} />
               <DetailRow label="Variety" value={bucket.variety} />
-              <DetailRow label="Shelf" value={bucket.isShelved ? bucket.shelf : 'Not shelved'} />
               <DetailRow label="Stems received" value={String(bucket.stemsReceived)} />
               <DetailRow label="Available stems" value={String(bucket.availableStems)} strong />
             </Card>
@@ -237,7 +236,7 @@ const s = StyleSheet.create({
   errorText: { fontFamily: fontFamily.regular, fontSize: scaleFont(12), color: 'red', marginTop: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shrink: { flexShrink: 1 },
-  shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(11), color: COLORS.primary },
+  shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.primary },
   coldBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(11), color: COLORS.textMuted },
   detailRow: {
     flexDirection: 'row',
