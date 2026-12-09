@@ -27,6 +27,7 @@ export function KarenColdroomQcScreen() {
   const loadInitialData = useKarenColdroomQcStore((s) => s.loadInitialData);
 
   const scanning = useKarenColdroomQcStore((s) => s.scanning);
+  const scanningId = useKarenColdroomQcStore((s) => s.scanningId);
   const scanError = useKarenColdroomQcStore((s) => s.scanError);
   const bucket = useKarenColdroomQcStore((s) => s.bucket);
   const scanBucket = useKarenColdroomQcStore((s) => s.scanBucket);
@@ -103,7 +104,9 @@ export function KarenColdroomQcScreen() {
         {scanning && !bucket ? (
           <Card>
             <View style={s.rowBetween}>
-              <Skeleton width="45%" height={14} />
+              <Text style={[s.section, s.shrink]} numberOfLines={1}>
+                BUCKET · {scanningId ?? ''}
+              </Text>
               <Skeleton width={78} height={20} radius={10} />
             </View>
             <View style={{ height: 10 }} />

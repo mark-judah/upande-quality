@@ -20,6 +20,8 @@ type State = {
   categories: string[];
 
   scanning: boolean;
+  /** The bucket id being looked up, shown while it loads. */
+  scanningId: string | null;
   scanError: string | null;
   bucket: ColdroomBucket | null;
 
@@ -47,6 +49,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   categories: [],
 
   scanning: false,
+  scanningId: null,
   scanError: null,
   bucket: null,
 
@@ -68,13 +71,13 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   scanBucket: async (raw) => {
     const bucketId = extractColdroomBucketId(raw);
     if (!bucketId) return { ok: false, message: 'Empty scan.' };
-    set({ scanning: true, scanError: null });
+    set({ scanning: true, scanningId: bucketId, bucket: null, rejects: [], scanError: null });
     const outcome = await karenColdroomQcRepository.getBucket(bucketId);
     if (outcome.kind === 'error') {
-      set({ scanning: false, scanError: outcome.message });
+      set({ scanning: false, scanningId: null, scanError: outcome.message });
       return { ok: false, message: outcome.message };
     }
-    set({ scanning: false, bucket: outcome.bucket, rejects: [], mode: 'bucket' });
+    set({ scanning: false, scanningId: null, bucket: outcome.bucket, rejects: [], mode: 'bucket' });
     return { ok: true };
   },
 
