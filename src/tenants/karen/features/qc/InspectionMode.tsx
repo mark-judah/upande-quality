@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Card } from '@/src/core/ui/Card';
@@ -478,6 +479,7 @@ function AddConcernModal({
   options: { label: string; value: string }[];
   onPick: (key: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const filtered = search
     ? options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
@@ -485,7 +487,7 @@ function AddConcernModal({
 
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title="Add Quality Concern" onClose={onClose} />
         <TextInput
           value={search}

@@ -38,6 +38,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, ScrollView, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Grading / Reject teams — mirrors the Order Pick List `custom_team` options.
  *  The team filter uses these to reach orders that have no specification linked
@@ -1554,11 +1555,12 @@ function GradingReplaceModal({
   onStemsChange: (stems: number) => void;
   onConfirm: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const title = state.mode === 'bunch' ? 'Replace whole bunch' : 'Replace rejected stems';
   const canConfirm = !!state.selectedDonor && state.stems > 0 && !state.submitting && !state.loading;
   return (
     <Modal visible={state.open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title={title} onClose={onClose} />
 
         {state.phase === 'scan' ? (
@@ -2171,6 +2173,7 @@ function PickerModal({
   options: PickerOption[];
   onPick: (value: string) => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [search, setSearch] = useState('');
   const filtered = search
     ? options.filter((o) => `${o.label} ${o.subtitle ?? ''}`.toLowerCase().includes(search.toLowerCase()))
@@ -2198,7 +2201,7 @@ function PickerModal({
 
   return (
     <Modal visible={open} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.modalRoot}>
+      <View style={[s.modalRoot, { paddingBottom: insets.bottom }]}>
         <ModalHeader title={title} onClose={onClose} />
         <TextInput
           value={search}
