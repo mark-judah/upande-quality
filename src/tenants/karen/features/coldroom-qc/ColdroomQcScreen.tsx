@@ -134,6 +134,7 @@ export function KarenColdroomQcScreen() {
               <DetailRow label="Farm" value={bucket.farm} />
               <DetailRow label="Greenhouse" value={bucket.greenhouse} />
               <DetailRow label="Variety" value={bucket.variety} />
+              <DetailRow label="Shelf" value={bucket.isShelved ? bucket.shelf : 'Not shelved'} />
               <DetailRow label="Stems received" value={String(bucket.stemsReceived)} />
               <DetailRow label="Available stems" value={String(bucket.availableStems)} strong />
             </Card>

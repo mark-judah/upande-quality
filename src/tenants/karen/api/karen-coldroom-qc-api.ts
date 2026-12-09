@@ -12,6 +12,7 @@ export type RawColdroomBucket = {
   rejected_so_far?: number;
   available_stems?: number;
   is_shelved?: number;
+  shelf?: string;
   source_warehouse?: string;
   receiving_entry?: string;
 };
