@@ -104,7 +104,7 @@ export function KarenColdroomQcScreen() {
         {scanning && !bucket ? (
           <Card>
             <View style={s.rowBetween}>
-              <Text style={[s.section, s.shrink]} numberOfLines={1}>
+              <Text style={[s.bucketId, s.shrink]} numberOfLines={1}>
                 {scanningId ?? ''}
               </Text>
               <Skeleton width={78} height={20} radius={10} />
@@ -124,7 +124,7 @@ export function KarenColdroomQcScreen() {
             {/* BUCKET DETAILS */}
             <Card>
               <View style={s.rowBetween}>
-                <Text style={[s.section, s.shrink]} numberOfLines={1}>
+                <Text style={[s.bucketId, s.shrink]} numberOfLines={1}>
                   {bucket.bucketId}
                 </Text>
                 {bucket.isShelved ? (
@@ -238,6 +238,7 @@ const s = StyleSheet.create({
   errorText: { fontFamily: fontFamily.regular, fontSize: scaleFont(12), color: 'red', marginTop: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shrink: { flexShrink: 1 },
+  bucketId: { fontFamily: fontFamily.bold, color: COLORS.text, fontSize: scaleFont(16) },
   shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.primary },
   coldBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.textMuted, flexShrink: 1, textAlign: 'right' },
   detailRow: {
