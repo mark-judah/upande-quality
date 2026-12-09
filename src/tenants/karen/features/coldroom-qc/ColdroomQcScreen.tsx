@@ -144,8 +144,8 @@ export function KarenColdroomQcScreen() {
                 value={mode}
                 onChange={setMode}
                 options={[
-                  { value: 'stems', label: 'Stems' },
                   { value: 'bucket', label: 'Whole bucket' },
+                  { value: 'stems', label: 'Stems' },
                 ]}
               />
               <View style={{ height: 12 }} />
