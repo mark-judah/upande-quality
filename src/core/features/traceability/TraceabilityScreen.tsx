@@ -4,6 +4,9 @@ import { format, parseISO } from 'date-fns';
 import { Screen } from '@/src/core/ui/Screen';
 import { Card, Alert } from '@/src/core/ui/Card';
 import { SkeletonCards } from '@/src/core/ui/SkeletonCards';
+import { Button } from '@/src/core/ui/Button';
+import { BottomSheet, Dialog } from '@/src/core/ui/Dialog';
+import { useToast } from '@/src/core/ui/Toast';
 import { ScannedStamp } from '@/src/core/ui/ScannedStamp';
 import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
 import { focusWhenReady } from '@/src/core/scanning/focus';
@@ -16,6 +19,7 @@ import type {
   BucketJourneys,
   JourneyStage,
   SessionBunch,
+  ShelfBucket,
   ShelfTraceability,
   TraceabilityQuery,
   TraceabilityRepository,
@@ -136,7 +140,12 @@ export function TraceabilityScreen({ repository }: Props) {
       ) : snapshot && snapshot.kind === 'box' && snapshot.box ? (
         <BoxSnapshot box={snapshot.box} />
       ) : snapshot && snapshot.kind === 'shelf' && snapshot.shelf ? (
-        <ShelfSnapshot shelf={snapshot.shelf} onBucket={(id) => fetch(repository, { kind: 'bucket', id })} />
+        <ShelfSnapshot
+          shelf={snapshot.shelf}
+          onBucket={(id) => fetch(repository, { kind: 'bucket', id })}
+          onClear={repository.clearShelfItem ? (item) => repository.clearShelfItem!(item) : undefined}
+          onCleared={(shelfId) => fetch(repository, { kind: 'shelf', id: shelfId })}
+        />
       ) : snapshot ? (
         <Snapshot data={snapshot} scannedBunchId={scannedKind === 'bunch' ? scannedId : null} />
       ) : (
@@ -150,8 +159,41 @@ export function TraceabilityScreen({ repository }: Props) {
 // ── Shelf traceability view ───────────────────────────────────────────────────
 
 /** A shelf: what is on it now (tap a bucket for its own traceability), then its latest moves, newest first. */
-function ShelfSnapshot({ shelf, onBucket }: { shelf: ShelfTraceability; onBucket: (bucketId: string) => void }) {
+function ShelfSnapshot({
+  shelf,
+  onBucket,
+  onClear,
+  onCleared,
+}: {
+  shelf: ShelfTraceability;
+  onBucket: (bucketId: string) => void;
+  onClear?: (shelfItem: string) => Promise<{ ok: boolean; message: string }>;
+  onCleared: (shelfId: string) => void;
+}) {
   const full = shelf.buckets >= shelf.capacity;
+  const [info, setInfo] = useState<ShelfBucket | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const { showSuccess, showError } = useToast();
+  const clear = async () => {
+    if (!info || !onClear) return;
+    setClearing(true);
+    try {
+      const out = await onClear(info.shelfItem);
+      if (out.ok) {
+        showSuccess(`${info.bucketId.toUpperCase()} cleared from ${shelf.shelf}.`);
+        setConfirm(false);
+        setInfo(null);
+        onCleared(shelf.shelf);
+      } else {
+        showError(out.message || 'Could not clear the bucket.');
+      }
+    } catch (e) {
+      showError((e as Error)?.message || 'Could not clear the bucket.');
+    } finally {
+      setClearing(false);
+    }
+  };
   return (
     <>
       <Card>
@@ -198,11 +240,63 @@ function ShelfSnapshot({ shelf, onBucket }: { shelf: ShelfTraceability; onBucket
                   <Text style={s.stageWho}>Not allocated</Text>
                 )}
               </View>
-              <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              <Pressable
+                onPress={() => setInfo(b)}
+                hitSlop={8}
+                style={s.infoBtn}
+                accessibilityRole="button"
+                accessibilityLabel={`Info for ${b.bucketId}`}
+              >
+                <Ionicons name="information-circle-outline" size={16} color={COLORS.text} />
+                <Text style={s.infoBtnText}>Info</Text>
+              </Pressable>
             </Pressable>
           ))
         )}
       </Card>
+
+      <BottomSheet
+        visible={!!info && !confirm}
+        onClose={() => setInfo(null)}
+        title={info ? info.bucketId.toUpperCase() : ''}
+        subtitle={`On ${shelf.shelf}${shelf.farm ? ` · ${shelf.farm}` : ''}`}
+      >
+        {info ? (
+          <>
+            <Row label="Variety" value={info.variety || '—'} />
+            <Row label="Stem length" value={info.stemLength || '—'} />
+            <Row label="Stems" value={String(info.stems)} />
+            <Row label="Age" value={info.ageDays != null ? `${info.ageDays} days` : '—'} />
+            <Row label="Shelved" value={formatDateTime(info.shelvedOn)} />
+            {info.user ? <Row label="Shelved by" value={info.user} /> : null}
+            <Row
+              label="Orders"
+              value={info.orders.length ? info.orders.map((o) => `${o.order} (${o.stems})`).join(', ') : 'Not allocated'}
+            />
+            <View style={{ height: 16 }} />
+            {onClear && info.shelfItem ? (
+              <Button label="Clear from shelf" onPress={() => setConfirm(true)} style={s.clearBtn} />
+            ) : null}
+            <View style={{ height: 8 }} />
+            <Button label="Open its traceability" variant="outline" onPress={() => { const id = info.bucketId; setInfo(null); onBucket(id); }} />
+          </>
+        ) : null}
+      </BottomSheet>
+
+      <Dialog
+        visible={confirm && !!info}
+        onClose={() => setConfirm(false)}
+        busy={clearing}
+        icon={{ name: 'trash-outline', tone: 'danger' }}
+        title={`Clear ${info ? info.bucketId.toUpperCase() : ''} from ${shelf.shelf}?`}
+        subtitle="Only when the bucket is not physically on this shelf."
+        actions={
+          <>
+            <Button label="No" variant="outline" onPress={() => setConfirm(false)} disabled={clearing} style={{ flex: 1 }} />
+            <Button label={clearing ? 'Clearing…' : 'Yes, clear'} onPress={clear} loading={clearing} style={{ ...s.clearBtn, flex: 1 }} />
+          </>
+        }
+      />
 
       {shelf.history.length > 0 && (
         <Card title="Latest moves">
@@ -797,6 +891,9 @@ const s = StyleSheet.create({
   subId:       { fontFamily: fontFamily.regular, fontSize: scaleFont(12), color: COLORS.textMuted, marginTop: 4 },
   badge:       { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   shelfBucket: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoBtn:     { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: COLORS.border },
+  infoBtnText: { fontFamily: fontFamily.semiBold, fontSize: scaleFont(12), color: COLORS.text },
+  clearBtn:    { backgroundColor: COLORS.danger },
   detailsGap:  { height: 1, backgroundColor: COLORS.border, marginVertical: 12 },
   whereNow:    { alignItems: 'flex-end', maxWidth: '50%', paddingLeft: 12 },
   whereShelf:  { fontFamily: fontFamily.bold, fontSize: scaleFont(20), color: COLORS.primary },

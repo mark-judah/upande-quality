@@ -277,6 +277,7 @@ function toShelfSnapshot(raw: RawShelfTraceability): TraceabilitySnapshot {
     capacity: Number(raw.capacity) || 2,
     buckets: Number(raw.buckets) || 0,
     onShelf: (raw.on_shelf ?? []).map((b) => ({
+      shelfItem: String(b.shelf_item ?? ''),
       bucketId: String(b.bucket_id ?? ''),
       variety: String(b.variety ?? ''),
       stemLength: String(b.stem_length ?? ''),
@@ -368,6 +369,11 @@ async function bucketJourneys(bucketId: string): Promise<BucketJourneys | null> 
 }
 
 export const karenTraceabilityRepository: TraceabilityRepository = {
+  async clearShelfItem(shelfItem: string): Promise<{ ok: boolean; message: string }> {
+    const out = await karenTraceabilityApi.clearShelfItem(shelfItem);
+    return { ok: out.status === 'success', message: out.message || '' };
+  },
+
   async lookup(query: TraceabilityQuery): Promise<TraceabilitySnapshot> {
     if (query.kind === 'shelf') {
       return toShelfSnapshot(await karenTraceabilityApi.shelf(query.id));

@@ -186,6 +186,8 @@ export type BucketJourneys = {
 
 /** A bucket on a shelf right now (a mixed bucket: one per variety). */
 export type ShelfBucket = {
+  /** Its Shelf Item row: what Clear from shelf removes. */
+  shelfItem: string;
   bucketId: string;
   variety: string;
   stemLength: string;
@@ -262,4 +264,6 @@ export type TraceabilityQuery =
 /** Traceability is read-only by design — actions live in the Replacement feature. */
 export interface TraceabilityRepository {
   lookup(query: TraceabilityQuery): Promise<TraceabilitySnapshot>;
+  /** Take one bucket row off its shelf (Shelf Clearer role), logged as Shelf Cleared. Optional per tenant. */
+  clearShelfItem?(shelfItem: string): Promise<{ ok: boolean; message: string }>;
 }

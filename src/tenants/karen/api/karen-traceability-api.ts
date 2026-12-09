@@ -175,6 +175,7 @@ export type RawShelfTraceability = {
   capacity?: number;
   buckets?: number;
   on_shelf?: {
+    shelf_item?: string;
     bucket_id?: string;
     variety?: string;
     stem_length?: string;
@@ -199,6 +200,17 @@ export type RawShelfTraceability = {
 };
 
 export const karenTraceabilityApi = {
+  /** Take one bucket row off its shelf (Shelf Clearer role, checked on the server). */
+  async clearShelfItem(shelf_item: string): Promise<{ status?: string; message?: string }> {
+    const res = await api<{ message?: { status?: string; message?: string } }>({
+      method: 'POST',
+      url: '/api/method/upande_quality.mobile.api.clearShelfItem',
+      data: { shelf_item },
+      validateStatus: () => true,
+    });
+    return res.message ?? {};
+  },
+
   /** What is on a shelf now and its latest moves. */
   async shelf(shelf: string): Promise<RawShelfTraceability> {
     const res = await api<{ message?: RawShelfTraceability }>({
