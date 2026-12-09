@@ -51,7 +51,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
   bucket: null,
 
   rejects: [],
-  mode: 'stems',
+  mode: 'bucket',
 
   submitting: false,
 
@@ -74,7 +74,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
       set({ scanning: false, scanError: outcome.message });
       return { ok: false, message: outcome.message };
     }
-    set({ scanning: false, bucket: outcome.bucket, rejects: [], mode: 'stems' });
+    set({ scanning: false, bucket: outcome.bucket, rejects: [], mode: 'bucket' });
     return { ok: true };
   },
 
@@ -130,7 +130,7 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
         true,
       );
       if (whole.kind === 'ok') {
-        set({ submitting: false, bucket: null, rejects: [], mode: 'stems' });
+        set({ submitting: false, bucket: null, rejects: [], mode: 'bucket' });
         return { kind: 'ok', message: whole.message };
       }
       set({ submitting: false });
@@ -158,5 +158,5 @@ export const useKarenColdroomQcStore = create<State>((set, get) => ({
     return { kind: 'error', message: outcome.message };
   },
 
-  reset: () => set({ bucket: null, rejects: [], mode: 'stems', scanError: null }),
+  reset: () => set({ bucket: null, rejects: [], mode: 'bucket', scanError: null }),
 }));
