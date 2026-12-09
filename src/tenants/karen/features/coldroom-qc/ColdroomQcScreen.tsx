@@ -105,7 +105,7 @@ export function KarenColdroomQcScreen() {
           <Card>
             <View style={s.rowBetween}>
               <Text style={[s.section, s.shrink]} numberOfLines={1}>
-                BUCKET · {scanningId ?? ''}
+                {scanningId ?? ''}
               </Text>
               <Skeleton width={78} height={20} radius={10} />
             </View>
@@ -125,12 +125,14 @@ export function KarenColdroomQcScreen() {
             <Card>
               <View style={s.rowBetween}>
                 <Text style={[s.section, s.shrink]} numberOfLines={1}>
-                  BUCKET · {bucket.bucketId}
+                  {bucket.bucketId}
                 </Text>
                 {bucket.isShelved ? (
                   <Text style={s.shelvedBadge}>{bucket.shelf || 'shelved'}</Text>
                 ) : (
-                  <Text style={s.coldBadge}>in coldroom</Text>
+                  <Text style={s.coldBadge} numberOfLines={1}>
+                    {bucket.sourceWarehouse.replace(/ - [A-Z]+$/, '') || 'in coldroom'}
+                  </Text>
                 )}
               </View>
               <View style={{ height: 10 }} />
@@ -237,7 +239,7 @@ const s = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   shrink: { flexShrink: 1 },
   shelvedBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.primary },
-  coldBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(11), color: COLORS.textMuted },
+  coldBadge: { fontFamily: fontFamily.bold, fontSize: scaleFont(14), color: COLORS.textMuted, flexShrink: 1, textAlign: 'right' },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
