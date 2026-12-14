@@ -120,20 +120,30 @@ function mapRow(r: Row): StockTakeScanRow {
  *  for this cold store (pending or already synced) is left exactly as it
  *  is — `alreadyScanned: true` tells the caller to alert instead, so a
  *  stray double-scan can never silently wipe out a bucket's already-synced
- *  result or bump it back to pending for no reason. */
+ *  result or bump it back to pending for no reason. A bucket the server
+ *  refused (e.g. not shelved at this farm yet) is the exception: scanning it
+ *  again puts it back to pending, so it is sent again once it is shelved. */
 export async function scanBucket(
   coldstore: string,
   bucketId: string,
 ): Promise<{ alreadyScanned: boolean }> {
   const d = await db();
-  const existing = await d.getFirstAsync<{ id: number }>(
-    'SELECT id FROM stock_take_scan WHERE coldstore = ? AND bucket_id = ?',
+  const existing = await d.getFirstAsync<{ id: number; sync_error: string | null }>(
+    'SELECT id, sync_error FROM stock_take_scan WHERE coldstore = ? AND bucket_id = ?',
     [coldstore, bucketId],
   );
+  const nowIso = new Date().toISOString();
+  if (existing && existing.sync_error) {
+    // refused before (e.g. not shelved yet): scanned again, it is sent again
+    await d.runAsync(
+      'UPDATE stock_take_scan SET scanned_at = ?, synced = 0, sync_error = NULL WHERE id = ?',
+      [nowIso, existing.id],
+    );
+    return { alreadyScanned: false };
+  }
   if (existing) {
     return { alreadyScanned: true };
   }
-  const nowIso = new Date().toISOString();
   await d.runAsync(
     'INSERT INTO stock_take_scan (coldstore, bucket_id, scanned_at, synced) VALUES (?, ?, ?, 0)',
     [coldstore, bucketId, nowIso],
