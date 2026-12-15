@@ -122,6 +122,7 @@ export type RawOfflineBucket = {
   on_shelf?: boolean;
   not_found?: boolean;
   in_transit?: boolean;
+  arrived?: boolean;
   issued?: boolean;
   issued_offline?: boolean;
 };
