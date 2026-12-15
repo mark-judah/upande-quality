@@ -675,7 +675,13 @@ export function KarenShelfOperationsScreen({
                               ]}
                               numberOfLines={1}
                             >
-                              {done ? 'Issued offline' : b.inTransit ? 'On the way' : (b.shelf ?? 'No shelf')}
+                              {done
+                                ? 'Issued offline'
+                                : b.inTransit
+                                  ? 'On the way'
+                                  : b.arrived
+                                    ? 'Arrived'
+                                    : (b.shelf ?? 'No shelf')}
                             </Text>
                             <Text style={s.pickIdLabel}>{done ? 'Done' : 'Shelf'}</Text>
                           </View>

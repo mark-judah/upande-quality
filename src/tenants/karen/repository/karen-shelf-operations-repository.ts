@@ -65,6 +65,8 @@ export type OfflineBucket = {
   onShelf: boolean;
   /** A remote-transfer bucket on a trolley or truck, not arrived yet. */
   inTransit: boolean;
+  /** Off the truck at the sales farm, not shelved yet. */
+  arrived: boolean;
   /** Already issued through Issue Offline: listed (marked) but nothing to do. */
   issuedOffline: boolean;
 };
@@ -248,6 +250,7 @@ export const karenShelfOperationsRepository = {
       shelf: r.shelf ?? null,
       onShelf: !!r.on_shelf,
       inTransit: !!r.in_transit,
+      arrived: !!r.arrived,
       issuedOffline: !!r.issued && !!r.issued_offline,
     }));
   },
