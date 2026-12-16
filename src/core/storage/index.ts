@@ -34,6 +34,8 @@ export const StorageKeys = {
   transferHub: 'transfer_hub',
   /** { farm: sends buckets } and the sales farms, as last reported by the server. */
   transferFarms: 'transfer_farms',
+  /** '1' when Production Settings > Enable Issue Offline was on at the last check. */
+  issueOfflineEnabled: 'issue_offline_enabled',
   /** Issue Offline: the OPL last picked, with its delivery date ({ opl, date }). */
   issueOfflineOpl: 'issue_offline_opl',
   // The instance key switched to, for the relaunch that follows a server
