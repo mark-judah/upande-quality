@@ -217,44 +217,21 @@ export function isQualityBTrip(tripId: string | null | undefined): boolean {
 
 /** One "trip" for every order still waiting for a truck at this farm, whichever sales farm it goes to: one truck
  *  collects a farm for every sales farm (each sales farm's buckets on trolleys of their own), so they wait together.
- *  The sales farm shows only when they all go to the same one.
- *  `qualityB`: the Quality B picklists, listed under their own group (qualityBTrips) instead. */
+ *  The sales farm shows only when they all go to the same one. Quality B waits with them, marked on each bucket. */
 function awaitingTruckTrips(
   requests: OrderGroup[],
   trips: PlannedTrip[],
-  qualityB: Set<string>,
   held: OrderGroup['opls'] = [],
 ): PlannedTrip[] {
   const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
   const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
-    (o) => !onTrip.has(o.oplName) && o.asap === 0 && !qualityB.has(o.oplName),
+    (o) => !onTrip.has(o.oplName) && o.asap === 0,
   );
   if (!opls.length) return [];
   // downloaded before orders carried their sales farm: the hub's (the only one, mostly)
   const fallback = knownSalesFarm();
   const hubs = new Set(opls.map((o) => o.salesFarm || fallback));
   return [awaitingTruckTrip(AWAITING_TRUCK, hubs.size === 1 ? [...hubs][0] : '', opls)];
-}
-
-/** The Quality B orders still at this farm with no trip, one group per sales farm: loaded onto the truck the farm picks. */
-function qualityBTrips(
-  requests: OrderGroup[],
-  trips: PlannedTrip[],
-  qualityB: Set<string>,
-  held: OrderGroup['opls'] = [],
-): PlannedTrip[] {
-  if (!qualityB.size) return [];
-  const onTrip = new Set(trips.flatMap((t) => (t.orders ?? []).map((o) => o.opl)));
-  const opls = [...requests.flatMap((g) => g.opls), ...held].filter(
-    (o) => qualityB.has(o.oplName) && !onTrip.has(o.oplName),
-  );
-  const bySales = new Map<string, typeof opls>();
-  const fallback = knownSalesFarm();
-  for (const o of opls) {
-    const k = o.salesFarm || fallback;
-    bySales.set(k, [...(bySales.get(k) ?? []), o]);
-  }
-  return [...bySales.keys()].sort().map((k) => awaitingTruckTrip(`${QUALITY_B_TRIP}:${k}`, k, bySales.get(k)!));
 }
 
 /** Orders whose every bucket here is on a trolley (they leave the requests list) and not yet on a truck: they stay
@@ -1081,13 +1058,8 @@ export const useKarenBucketRequestsStore = create<State>((set, get) => {
     const dayTrips = day
       ? allTrips.filter((t) => (t.orders ?? []).some((o) => dayOpls.has(o.opl))).map((t) => tripForDay(t, day))
       : allTrips;
-    const qualityB = new Set(schedules.filter((sc) => sc.qualityB).map((sc) => sc.oplName));
     const held = heldOnTrolley(trolley, scheduled);
-    const plannedTrips = [
-      ...dayTrips,
-      ...awaitingTruckTrips(requests, dayTrips, qualityB, held),
-      ...qualityBTrips(requests, dayTrips, qualityB, held),
-    ];
+    const plannedTrips = [...dayTrips, ...awaitingTruckTrips(requests, dayTrips, held)];
     // The open trip: still planned and its stop here still open, else back to Trips.
     const sel = get().selectedTripId;
     let trip = sel ? (plannedTrips.find((t) => t.tripId === sel) ?? null) : null;

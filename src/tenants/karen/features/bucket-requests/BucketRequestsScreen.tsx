@@ -1,6 +1,8 @@
 import {
+  createContext,
   memo,
   startTransition,
+  useContext,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -512,6 +514,17 @@ export function KarenBucketRequestsScreen({ userFarm }: { userFarm: string }) {
     return m;
   }, [plannedTrips, schedules]);
 
+
+  // Quality B orders' request rows: on the planned trips with export, each marked Quality B
+  const qualityBRows = useMemo(() => {
+    const qb = new Set(schedules.filter((sc) => sc.qualityB).map((sc) => sc.oplName));
+    const ids = new Set<number>();
+    if (!qb.size) return ids;
+    for (const g of [...requests, ...notScheduled]) {
+      for (const o of g.opls) if (qb.has(o.oplName)) for (const b of o.buckets) ids.add(b.id);
+    }
+    return ids;
+  }, [schedules, requests, notScheduled]);
 
   // OPL -> "Team A #1" (schedule slot) or just the team stamped at allocation.
   const oplTeam = useMemo(() => {
@@ -1128,7 +1141,8 @@ const onMarkIssued = (line: string, report: NotFoundReport) => {
   // first time shows skeletons until its list's first cards are drawn.
   const shownTab: Tab | null = listsReady && opened.includes(picked) ? picked : null;
   return (
-    <Screen title="Bucket Requests" scroll={false} headerRight={headerActions}>
+    <QualityBRows.Provider value={qualityBRows}>
+      <Screen title="Bucket Requests" scroll={false} headerRight={headerActions}>
       {/* Fixed above the list: the trip, the scan field and the farm badge on its edge
           stay put while the requests scroll. */}
       {offlineNote}
@@ -1314,7 +1328,8 @@ const onMarkIssued = (line: string, report: NotFoundReport) => {
         onClose={() => setMinLoad(null)}
         onSend={(p) => onConfirmSend(p.trip, p.reason, true)}
       />
-    </Screen>
+      </Screen>
+    </QualityBRows.Provider>
   );
 }
 
@@ -2783,6 +2798,9 @@ function bucketMeta(variety: string, stemLength: string): string {
 
 /** One requested bucket: shelf and bucket id, then `meta` (variety · length, or in a
  *  variety group "43cm (ORDER)"), its ASAP pill and the Info (replace / not found) button. */
+/** The request rows (ReqBucket.id) of Quality B orders: each shows the orange Quality B banner. */
+const QualityBRows = createContext<Set<number>>(new Set());
+
 const BucketRow = memo(function BucketRow({
   b,
   first,
@@ -2799,6 +2817,7 @@ const BucketRow = memo(function BucketRow({
   replacingId: number | null;
   onReplace: (b: ReqBucket) => void;
 }) {
+  const qualityB = useContext(QualityBRows).has(b.id);
   return (
     <View style={[s.bRow, !first && s.bRowSep, color ? [s.varStripe, { borderLeftColor: color }] : null]}>
       <Ionicons
@@ -2824,6 +2843,7 @@ const BucketRow = memo(function BucketRow({
             <Text style={s.idWord}>BUCKET</Text>
           </View>
         </View>
+        {qualityB ? <Text style={s.qbBanner}>Quality B</Text> : null}
         {/* Variety and stem length, with Info (replace / not found) on the same line (not beside the
             shelf and bucket). On a trolley already: just the struck-through shelf and bucket. */}
         {b.scanned && !b.notFound ? (
@@ -4580,6 +4600,18 @@ const s = StyleSheet.create({
     marginVertical: spacing.sm,
   },
   bRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
+  qbBanner: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+    fontFamily: fontFamily.bold,
+    fontSize: fontSize.xs,
+    color: '#B54708',
+    backgroundColor: '#FFFAEB',
+    borderRadius: borderRadius.full,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
   bRowSep: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border, paddingTop: spacing.sm },
   bId: { fontFamily: fontFamily.bold, fontSize: fontSize.sm, color: COLORS.text },
   bMeta: { fontFamily: fontFamily.medium, fontSize: fontSize.sm, color: COLORS.textSecondary },

@@ -24,6 +24,7 @@ import { useFarmSendsBuckets } from '@/src/core/tenant/transfer-hub';
 import { rolesInclude, useAuthStore } from '@/src/core/auth/store';
 import { useNetworkStore } from '@/src/core/network/store';
 import { getDrawerFor } from '@/src/composition/drawer-resolver';
+import { refreshIssueOfflineEnabled, useIssueOfflineEnabled } from '@/src/tenants/karen/state/karen-issue-offline';
 import { refreshTransferFarms } from '@/src/tenants/karen/state/karen-transfer-farms';
 import { setUnsentCounter } from '@/src/core/offline/unsent';
 import { countUnsentWork } from '@/src/composition/unsent-work';
@@ -41,6 +42,12 @@ function TenantScopedDrawer({ children }: { children: React.ReactNode }) {
   const hasSession = useAuthStore((s) => s.hasSession);
   const online = useNetworkStore((s) => s.online);
   const farm = station?.userFarm ?? '';
+  const issueOffline = useIssueOfflineEnabled();
+  const hasIssueOffline = useMemo(() => getDrawerFor(tenant).some((it) => it.route === 'issue-offline'), [tenant]);
+  // Issue Offline shows only once Production Settings enables it: asked each time the station comes online
+  useEffect(() => {
+    if (hasSession && online && hasIssueOffline) void refreshIssueOfflineEnabled();
+  }, [hasSession, online, hasIssueOffline]);
   const hasBucketRequests = useMemo(
     () => getDrawerFor(tenant).some((it) => it.route === 'bucket-requests'),
     [tenant],
@@ -59,9 +66,12 @@ function TenantScopedDrawer({ children }: { children: React.ReactNode }) {
   const items = useMemo(
     () =>
       getDrawerFor(tenant).filter(
-        (it) => (!it.role || rolesInclude(roles, it.role)) && !(atHub && it.route === 'bucket-requests'),
+        (it) =>
+          (!it.role || rolesInclude(roles, it.role)) &&
+          !(atHub && it.route === 'bucket-requests') &&
+          !(it.route === 'issue-offline' && !issueOffline),
       ),
-    [tenant, roles, atHub],
+    [tenant, roles, atHub, issueOffline],
   );
 
   return <DrawerItemsProvider items={items}>{children}</DrawerItemsProvider>;

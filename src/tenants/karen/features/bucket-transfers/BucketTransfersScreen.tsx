@@ -268,15 +268,7 @@ function tabTitle(tab: TransferTab): string {
 }
 
 function OrderCard({ g }: { g: TransferGroup }) {
-  const { receiving, receiveQualityB } = useKarenBucketTransfersStore();
-  const { showSuccess, showError } = useToast();
-  // Quality B: the buckets on the truck are received in one go -- no shelving, no scanning
-  const pending = g.qualityB ? Math.max(0, g.total - Math.max(g.shelvedCount, g.issuedCount)) : 0;
-  const onReceive = async () => {
-    const r = await receiveQualityB(g.oplName);
-    if (r.ok) showSuccess(r.message);
-    else showError(r.message);
-  };
+  // Quality B is shelved at the sales farm on arrival like export flowers, marked by its chip
   const label = g.status === 'none' && g.arrivedCount > 0 ? 'Arrived' : STATUS_LABEL[g.status];
   const labelTone = g.status === 'ready' ? { fg: GREEN, bg: GREEN_BG } : { fg: AMBER, bg: AMBER_BG };
   return (
@@ -305,21 +297,9 @@ function OrderCard({ g }: { g: TransferGroup }) {
 
       <View style={s.subRow}>
         <Text style={s.count}>
-          {g.qualityB
-            ? `${g.total - pending}/${g.total} received`
-            : `${g.arrivedCount}/${g.total} arrived · ${g.shelvedCount} shelved`}
+          {`${g.arrivedCount}/${g.total} arrived · ${g.shelvedCount} shelved`}
         </Text>
       </View>
-
-      {pending > 0 ? (
-        <Button
-          label={`Received ${pending} bucket${pending === 1 ? '' : 's'}`}
-          iconLeft="checkmark-done-outline"
-          onPress={onReceive}
-          loading={receiving === g.oplName}
-          disabled={!!receiving}
-        />
-      ) : null}
 
       <View style={s.divider} />
 
