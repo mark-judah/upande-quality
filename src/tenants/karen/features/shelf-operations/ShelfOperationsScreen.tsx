@@ -23,6 +23,7 @@ import {
   type ShelfOperationsMode,
 } from '@/src/tenants/karen/state/karen-shelf-operations-store';
 import type { ShelfClearItem } from '@/src/tenants/karen/repository/karen-shelf-operations-repository';
+import { contentLine, groupShelfRows, type ShelfBucketGroup } from '@/src/core/features/traceability/shelf-groups';
 
 /** The Clear Shelf tab only renders in the mode row for a user holding this
  *  role; the endpoints enforce it again server-side. */
@@ -230,12 +231,24 @@ export function KarenShelfOperationsScreen({
     }
   };
 
-  const onClearItem = async (item: ShelfClearItem) => {
-    const result = await clearShelfItemRow(item.name);
-    if (result.ok) {
-      showSuccess(`${item.bucketId} removed from the shelf.`);
-    } else {
-      showError(result.message ?? 'Could not clear this item.');
+  // One bucket per row: its Shelf Item rows (one per variety) under its id.
+  const clearShelfBuckets = useMemo(() => groupShelfRows(clearShelfItems, (r) => r.stemQty), [clearShelfItems]);
+  const [removingBucket, setRemovingBucket] = useState<string | null>(null);
+
+  // Remove takes the whole bucket off: every one of its rows.
+  const onClearBucket = async (bucket: ShelfBucketGroup<ShelfClearItem>) => {
+    setRemovingBucket(bucket.bucketId);
+    try {
+      for (const row of bucket.rows) {
+        const result = await clearShelfItemRow(row.name);
+        if (!result.ok) {
+          showError(result.message ?? 'Could not clear this bucket.');
+          return;
+        }
+      }
+      showSuccess(`${bucket.bucketId} removed from the shelf.`);
+    } finally {
+      setRemovingBucket(null);
     }
   };
 
@@ -498,7 +511,7 @@ export function KarenShelfOperationsScreen({
                 <Text style={s.shelfStatusLabel} numberOfLines={2}>
                   {clearShelfLoading
                     ? 'Scanning…'
-                    : `${clearShelfItems.length} bucket${clearShelfItems.length === 1 ? '' : 's'} on ${clearShelfId}`}
+                    : `${clearShelfBuckets.length} bucket${clearShelfBuckets.length === 1 ? '' : 's'} on ${clearShelfId}`}
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -516,19 +529,19 @@ export function KarenShelfOperationsScreen({
           </Card>
 
           {clearShelfId && !clearShelfLoading ? (
-            <FlatList<ShelfClearItem> showsVerticalScrollIndicator={false}
+            <FlatList<ShelfBucketGroup<ShelfClearItem>> showsVerticalScrollIndicator={false}
               style={s.flex}
-              data={clearShelfItems}
-              keyExtractor={(item) => item.name}
+              data={clearShelfBuckets}
+              keyExtractor={(item) => item.bucketId}
               keyboardShouldPersistTaps="handled"
               ListEmptyComponent={
                 <Text style={s.muted}>Nothing left on this shelf.</Text>
               }
               renderItem={({ item }) => (
-                <ClearShelfItemRow
-                  item={item}
-                  busy={clearingItemName === item.name}
-                  onClear={() => onClearItem(item)}
+                <ClearShelfBucketRow
+                  bucket={item}
+                  busy={removingBucket === item.bucketId || item.rows.some((r) => r.name === clearingItemName)}
+                  onClear={() => onClearBucket(item)}
                 />
               )}
             />
@@ -1039,20 +1052,19 @@ function StockTakeScanRowView({ row }: { row: StockTakeScanRow }) {
   );
 }
 
-function ClearShelfItemRow({
-  item,
+function ClearShelfBucketRow({
+  bucket,
   busy,
   onClear,
 }: {
-  item: ShelfClearItem;
+  bucket: ShelfBucketGroup<ShelfClearItem>;
   busy: boolean;
   onClear: () => void;
 }) {
-  const detail = [item.variety, item.stemLength, `${item.stemQty} stems`].filter(Boolean).join(' · ');
   return (
     <View style={s.stockTakeRow}>
       <View style={s.stockTakeHeaderRow}>
-        <Text style={s.stockTakeBucketId}>{item.bucketId}</Text>
+        <Text style={s.stockTakeBucketId}>{bucket.bucketId}</Text>
         <Button
           label="Remove"
           onPress={onClear}
@@ -1063,7 +1075,12 @@ function ClearShelfItemRow({
           size="sm"
         />
       </View>
-      <Text style={s.stockTakeDetail}>{detail || '—'}</Text>
+      {bucket.contents.map((c) => (
+        <Text key={`${c.variety}-${c.stemLength}`} style={s.stockTakeDetail}>
+          {contentLine(c)}
+        </Text>
+      ))}
+      {bucket.contents.length > 1 ? <Text style={s.stockTakeDetail}>{`${bucket.stems} stems in all`}</Text> : null}
     </View>
   );
 }

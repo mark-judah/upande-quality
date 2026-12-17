@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { Screen } from '@/src/core/ui/Screen';
@@ -26,6 +26,7 @@ import type {
   TraceabilitySnapshot,
   TraceabilityStatus,
 } from './types';
+import { contentLine, groupShelfRows, type ShelfBucketGroup } from './shelf-groups';
 import { COLORS, fontFamily, scaleFont } from '@/src/core/theme';
 
 type Props = { repository: TraceabilityRepository };
@@ -171,15 +172,23 @@ function ShelfSnapshot({
   onCleared: (shelfId: string) => void;
 }) {
   const full = shelf.buckets >= shelf.capacity;
-  const [info, setInfo] = useState<ShelfBucket | null>(null);
+  // One bucket per card: its Shelf Item rows (one per variety) under its id.
+  const buckets = useMemo(() => groupShelfRows(shelf.onShelf, (b) => b.stems), [shelf.onShelf]);
+  const [info, setInfo] = useState<ShelfBucketGroup<ShelfBucket> | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [clearing, setClearing] = useState(false);
   const { showSuccess, showError } = useToast();
+  // Clear takes the whole bucket off: every one of its rows.
   const clear = async () => {
     if (!info || !onClear) return;
     setClearing(true);
     try {
-      const out = await onClear(info.shelfItem);
+      let out: { ok: boolean; message: string } = { ok: true, message: '' };
+      for (const row of info.rows) {
+        if (!row.shelfItem) continue;
+        out = await onClear(row.shelfItem);
+        if (!out.ok) break;
+      }
       if (out.ok) {
         showSuccess(`${info.bucketId.toUpperCase()} cleared from ${shelf.shelf}.`);
         setConfirm(false);
@@ -212,46 +221,52 @@ function ShelfSnapshot({
       </Card>
 
       <Card title="On the shelf now">
-        {shelf.onShelf.length === 0 ? (
+        {buckets.length === 0 ? (
           <Text style={s.muted}>Empty.</Text>
         ) : (
-          shelf.onShelf.map((b, i) => (
+          buckets.map((g) => {
+            const b = g.rows[0];
+            const orders = g.rows.flatMap((r) => r.orders);
+            return (
             <Pressable
-              key={`${b.bucketId}-${b.variety}-${i}`}
-              onPress={() => onBucket(b.bucketId)}
+              key={g.bucketId}
+              onPress={() => onBucket(g.rows[0].bucketId)}
               style={[s.bunchRow, s.shelfBucket]}
               accessibilityRole="button"
             >
               <View style={{ flex: 1 }}>
-                <Text style={s.bunchId}>{b.bucketId.toUpperCase()}</Text>
-                <Text style={s.bucketHeadSub}>
-                  {[b.variety, b.stemLength, `${b.stems} stems`, b.ageDays != null ? `${b.ageDays}d old` : '']
-                    .filter(Boolean)
-                    .join('  ·  ')}
+                <Text style={s.bunchId}>
+                  {[g.bucketId, b.ageDays != null ? `${b.ageDays}d old` : ''].filter(Boolean).join('  ·  ')}
                 </Text>
+                {g.contents.map((c) => (
+                  <Text key={`${c.variety}-${c.stemLength}`} style={s.bucketHeadSub}>
+                    {contentLine(c)}
+                  </Text>
+                ))}
                 <Text style={s.stageDetail}>
                   {`Shelved ${formatDateTime(b.shelvedOn)}${b.user ? ` by ${b.user}` : ''}`}
                 </Text>
-                {b.orders.length ? (
+                {orders.length ? (
                   <Text style={s.stageDetail}>
-                    {b.orders.map((o) => `${o.order} (${o.stems})`).join(', ')}
+                    {orders.map((o) => `${o.order} (${o.stems})`).join(', ')}
                   </Text>
                 ) : (
                   <Text style={s.stageWho}>Not allocated</Text>
                 )}
               </View>
               <Pressable
-                onPress={() => setInfo(b)}
+                onPress={() => setInfo(g)}
                 hitSlop={8}
                 style={s.infoBtn}
                 accessibilityRole="button"
-                accessibilityLabel={`Info for ${b.bucketId}`}
+                accessibilityLabel={`Info for ${g.bucketId}`}
               >
                 <Ionicons name="information-circle-outline" size={16} color={COLORS.text} />
                 <Text style={s.infoBtnText}>Info</Text>
               </Pressable>
             </Pressable>
-          ))
+            );
+          })
         )}
       </Card>
 
@@ -263,22 +278,27 @@ function ShelfSnapshot({
       >
         {info ? (
           <>
-            <Row label="Variety" value={info.variety || '—'} />
-            <Row label="Stem length" value={info.stemLength || '—'} />
-            <Row label="Stems" value={String(info.stems)} />
-            <Row label="Age" value={info.ageDays != null ? `${info.ageDays} days` : '—'} />
-            <Row label="Shelved" value={formatDateTime(info.shelvedOn)} />
-            {info.user ? <Row label="Shelved by" value={info.user} /> : null}
+            {info.contents.map((c) => (
+              <Row key={`${c.variety}-${c.stemLength}`} label={[c.variety, c.stemLength].filter(Boolean).join(' · ') || '—'} value={`${c.stems} stems`} />
+            ))}
+            {info.contents.length > 1 ? <Row label="Stems" value={String(info.stems)} /> : null}
+            <Row label="Age" value={info.rows[0].ageDays != null ? `${info.rows[0].ageDays} days` : '—'} />
+            <Row label="Shelved" value={formatDateTime(info.rows[0].shelvedOn)} />
+            {info.rows[0].user ? <Row label="Shelved by" value={info.rows[0].user} /> : null}
             <Row
               label="Orders"
-              value={info.orders.length ? info.orders.map((o) => `${o.order} (${o.stems})`).join(', ') : 'Not allocated'}
+              value={
+                info.rows.some((r) => r.orders.length)
+                  ? info.rows.flatMap((r) => r.orders).map((o) => `${o.order} (${o.stems})`).join(', ')
+                  : 'Not allocated'
+              }
             />
             <View style={{ height: 16 }} />
-            {onClear && info.shelfItem ? (
+            {onClear && info.rows.some((r) => r.shelfItem) ? (
               <Button label="Clear from shelf" onPress={() => setConfirm(true)} style={s.clearBtn} />
             ) : null}
             <View style={{ height: 8 }} />
-            <Button label="Open its traceability" variant="outline" onPress={() => { const id = info.bucketId; setInfo(null); onBucket(id); }} />
+            <Button label="Open its traceability" variant="outline" onPress={() => { const id = info.rows[0].bucketId; setInfo(null); onBucket(id); }} />
           </>
         ) : null}
       </BottomSheet>
