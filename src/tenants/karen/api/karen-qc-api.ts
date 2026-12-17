@@ -1,3 +1,4 @@
+import type { QuarantineAction } from '../state/karen-qc-store';
 import { api } from '@/src/core/api/client';
 
 // ── getBatchByBucket ────────────────────────────────────────────────────────
@@ -101,7 +102,7 @@ export const karenQcApi = {
 
   releaseFromQuarantine(args: {
     bucketId: string;
-    action: 'accept' | 'reject';
+    action: QuarantineAction;
     batchNo: string;
     stemsToRelease?: number;
   }): Promise<RawSubmitResponse> {

@@ -156,6 +156,11 @@ function toSnapshot(raw: RawTraceabilitySnapshot, query: TraceabilityQuery): Tra
     greenhouse: raw.greenhouse || '—',
     stemLength: raw.stem_length || '—',
     numberOfStems: raw.number_of_stems ?? null,
+    contents: (raw.contents ?? []).map((c) => ({
+      variety: String(c.variety ?? ''),
+      stemLength: String(c.stem_length ?? ''),
+      stems: Math.round(Number(c.stems ?? 0)),
+    })),
     date: raw.date || null,
     batchNo: raw.batch_no || '',
     sessionSize: raw.session_size ?? 0,

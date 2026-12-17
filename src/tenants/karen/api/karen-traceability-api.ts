@@ -62,6 +62,7 @@ export type RawTraceabilitySnapshot = {
   greenhouse?: string;
   stem_length?: string;
   number_of_stems?: number | null;
+  contents?: { variety?: string; stem_length?: string; stems?: number }[];
   date?: string | null;
   batch_no?: string;
   session_size?: number;

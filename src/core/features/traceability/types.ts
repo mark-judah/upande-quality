@@ -234,6 +234,8 @@ export type TraceabilitySnapshot = {
   greenhouse: string;
   stemLength: string;
   numberOfStems: number | null;
+  /** What the bucket holds, per variety and stem length (a mixed bucket has several). */
+  contents?: { variety: string; stemLength: string; stems: number }[];
   date: string | null;
   batchNo: string;
   sessionSize: number;
