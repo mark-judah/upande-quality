@@ -1,3 +1,4 @@
+import type { QuarantineAction } from '../state/karen-qc-store';
 import {
   karenQcApi,
   type RawBatchByBucketResponse,
@@ -162,7 +163,7 @@ export const karenQcRepository = {
   },
 
   async submitQuarantineActions(
-    actions: { bucketId: string; batchNo: string; action: 'accept' | 'reject'; stems: number }[],
+    actions: { bucketId: string; batchNo: string; action: QuarantineAction; stems: number }[],
   ): Promise<SubmitOutcome> {
     if (actions.length === 0) {
       return { kind: 'error', message: 'No quarantine actions to submit.' };

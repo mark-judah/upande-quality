@@ -12,7 +12,8 @@ import { mapAxiosError } from '@/src/core/api/client';
 export type ControlPoint = 'Field' | 'Intake' | 'Coldroom' | 'Packhouse';
 export type BatchAction = 'accept' | 'quarantine' | 'reject';
 export type QuarantineScope = 'buckets' | 'batch';
-export type QuarantineAction = 'accept' | 'reject';
+/** accept: back to its cold store; reject: Quarantine Rejects; receiving_reject: Receiving Rejects (Quality B); discard. */
+export type QuarantineAction = 'accept' | 'reject' | 'receiving_reject' | 'discard';
 
 export type Concern = {
   id: number;

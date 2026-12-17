@@ -97,6 +97,22 @@ export function QuarantineMode() {
                 onPress={() => setQuarantineRowAction(b.bucketId, 'reject')}
               />
             </View>
+            <View style={{ height: 12 }} />
+            <View style={s.actionRow}>
+              <ActionButton
+                icon="tray-arrow-down"
+                label="RECEIVING REJECT"
+                selected={row.action === 'receiving_reject'}
+                onPress={() => setQuarantineRowAction(b.bucketId, 'receiving_reject')}
+              />
+              <View style={{ width: 12 }} />
+              <ActionButton
+                icon="delete"
+                label="DISCARD"
+                selected={row.action === 'discard'}
+                onPress={() => setQuarantineRowAction(b.bucketId, 'discard')}
+              />
+            </View>
           </Card>
         );
       })}
