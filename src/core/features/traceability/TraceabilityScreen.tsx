@@ -520,8 +520,11 @@ function Snapshot({
   const headerLabelId = data.kind === 'bunch' && data.bunchId ? data.bunchId : data.bucketId;
   const headerLabelTag = data.kind === 'bunch' ? 'BUNCH' : 'BUCKET';
 
-  const varietyConsensus = mode(data.stages.map((st) => st.variety.trim()).filter(Boolean));
-  const lengthConsensus = mode(data.stages.map((st) => st.stemLength.trim()).filter(Boolean));
+  const contents = data.contents ?? [];
+  // a mixed bucket has no one variety or length its stages should agree on
+  const mixed = contents.length > 1;
+  const varietyConsensus = mixed ? null : mode(data.stages.map((st) => st.variety.trim()).filter(Boolean));
+  const lengthConsensus = mixed ? null : mode(data.stages.map((st) => st.stemLength.trim()).filter(Boolean));
 
   return (
     <>
@@ -542,11 +545,22 @@ function Snapshot({
         </View>
         <View style={s.detailsGap} />
         <Row label="Rose type"   value={data.roseType} />
-        <Row label="Variety"     value={data.variety} />
+        {contents.length > 1 ? (
+          // a mixed bucket: each variety at each length, then the bucket's stems
+          contents.map((c) => (
+            <Row
+              key={`${c.variety}-${c.stemLength}`}
+              label={[c.variety, c.stemLength].filter(Boolean).join(' · ')}
+              value={`${c.stems} stems`}
+            />
+          ))
+        ) : (
+          <Row label="Variety"     value={data.variety} />
+        )}
         <Row label="Farm"        value={data.farm} />
         <Row label="Greenhouse"  value={data.greenhouse} />
-        <Row label="Stem length" value={data.stemLength} />
-        <Row label="Stems"       value={data.numberOfStems != null ? String(data.numberOfStems) : '—'} />
+        {contents.length > 1 ? null : <Row label="Stem length" value={data.stemLength} />}
+        <Row label="Stems"       value={data.numberOfStems != null ? String(Math.round(data.numberOfStems)) : '—'} />
         <Row label="Latest"      value={formatDate(data.date)} />
         {data.batchNo ? <Row label="Session" value={data.batchNo} small /> : null}
       </Card>
@@ -573,7 +587,7 @@ function Snapshot({
             <BunchRow
               key={bunch.bunchId}
               bunch={bunch}
-              sessionVariety={data.variety}
+              sessionVarieties={contents.length ? contents.map((c) => c.variety) : [data.variety]}
               isScanned={scannedBunchId !== null && bunch.bunchId === scannedBunchId}
             />
           ))}
@@ -737,17 +751,17 @@ function JourneySteps({ journey }: { journey: BucketJourney }) {
 
 function BunchRow({
   bunch,
-  sessionVariety,
+  sessionVarieties,
   isScanned,
 }: {
   bunch: SessionBunch;
-  sessionVariety: string;
+  /** The bucket's varieties: a bunch of any of them belongs (a mixed bucket holds several). */
+  sessionVarieties: string[];
   isScanned: boolean;
 }) {
+  const known = sessionVarieties.map((v) => v.trim().toLowerCase()).filter((v) => v && v !== '—');
   const varietyMismatch =
-    bunch.variety.trim() !== '' &&
-    sessionVariety.trim() !== '' &&
-    bunch.variety.trim().toLowerCase() !== sessionVariety.trim().toLowerCase();
+    bunch.variety.trim() !== '' && known.length > 0 && !known.includes(bunch.variety.trim().toLowerCase());
   const lengthMismatch =
     bunch.stemLength.trim() !== '' &&
     bunch.gradingStemLength.trim() !== '' &&
