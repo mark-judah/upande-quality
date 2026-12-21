@@ -61,6 +61,16 @@ export const karenBucketReturnRepository = {
     return text || null;
   },
 
+  /** null when the bucket is empty (or the check can't be reached: saving the dispatch checks again). */
+  async notEmptyReason(bucketId: string): Promise<string | null> {
+    try {
+      const m = (await karenBucketReturnApi.checkEmpty(bucketId)).message;
+      return m && m.ok === false ? m.message || `${bucketId} is not empty.` : null;
+    } catch {
+      return null;
+    }
+  },
+
   async loadFarms(): Promise<Ref[]> {
     return mapRefs((await karenBucketReturnApi.listFarms()).data);
   },

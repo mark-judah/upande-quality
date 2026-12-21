@@ -80,6 +80,16 @@ export const karenBucketReturnApi = {
     return api<DocResp>({ method: 'GET', url: `${BR}/${encodeURIComponent(name)}`, validateStatus: () => true });
   },
 
+  /** A bucket still on a shelf or on its way to a sales farm is not empty: not dispatched. */
+  checkEmpty(bucketId: string): Promise<{ message?: { ok?: boolean; message?: string } }> {
+    return api<{ message?: { ok?: boolean; message?: string } }>({
+      method: 'GET',
+      url: '/api/method/upande_quality.bucket_return.check_bucket_return',
+      params: { bucket_id: bucketId },
+      validateStatus: () => true,
+    });
+  },
+
   update(name: string, doc: Partial<RawBucketReturn>): Promise<DocResp> {
     return api<DocResp>({ method: 'PUT', url: `${BR}/${encodeURIComponent(name)}`, data: doc, validateStatus: () => true });
   },

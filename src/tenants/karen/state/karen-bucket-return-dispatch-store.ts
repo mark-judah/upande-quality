@@ -27,7 +27,7 @@ type State = {
   setFarm: (f: string) => void;
   setVehicle: (v: string) => void;
   /** Add a scanned bucket (deduped). Returns a hint for the toast. */
-  addScan: (raw: string) => { ok: boolean; message?: string };
+  addScan: (raw: string) => Promise<{ ok: boolean; message?: string }>;
   remove: (bucketId: string) => void;
   submit: () => Promise<DispatchOutcome>;
   reset: () => void;
@@ -58,9 +58,14 @@ export const useKarenBucketReturnDispatchStore = create<State>((set, get) => ({
   setFarm: (f) => set({ farm: f }),
   setVehicle: (v) => set({ vehicle: v }),
 
-  addScan: (raw) => {
+  addScan: async (raw) => {
     const id = karenBucketReturnRepository.extractBucketIdFromScan(raw);
     if (!id) return { ok: false, message: 'Please scan a valid bucket QR code.' };
+    if (get().buckets.some((b) => b.bucketId.toUpperCase() === id.toUpperCase())) {
+      return { ok: false, message: `${id} already scanned.` };
+    }
+    const notEmpty = await karenBucketReturnRepository.notEmptyReason(id);
+    if (notEmpty) return { ok: false, message: notEmpty };
     if (get().buckets.some((b) => b.bucketId.toUpperCase() === id.toUpperCase())) {
       return { ok: false, message: `${id} already scanned.` };
     }

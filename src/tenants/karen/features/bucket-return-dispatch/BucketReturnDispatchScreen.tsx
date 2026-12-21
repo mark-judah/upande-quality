@@ -21,11 +21,11 @@ export function KarenBucketReturnDispatchScreen({ userFarm }: { userFarm: string
     return () => reset();
   }, [loadRefs, reset, userFarm]);
 
-  const onScan = (raw: string) => {
-    const r = addScan(raw);
-    if (!r.ok && r.message) showError(r.message);
+  const onScan = async (raw: string) => {
     scanRef.current?.clear();
     scanRef.current?.focus();
+    const r = await addScan(raw);
+    if (!r.ok && r.message) showError(r.message);
   };
 
   const onSubmit = async () => {
