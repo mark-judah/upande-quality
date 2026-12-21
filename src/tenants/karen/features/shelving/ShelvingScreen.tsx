@@ -8,6 +8,7 @@ import { focusWhenReady } from '@/src/core/scanning/focus';
 import { useToast } from '@/src/core/ui/Toast';
 import { useKarenShelvingStore } from '@/src/tenants/karen/state/karen-shelving-store';
 import { ShelvingDemandCard } from '@/src/tenants/karen/features/shelving/ShelvingDemandCard';
+import { FullShelfCard } from '@/src/tenants/karen/features/shelving/FullShelfCard';
 import { COLORS, fontFamily, scaleFont } from '@/src/core/theme';
 
 export function KarenShelvingScreen({ userFarm }: { userFarm: string }) {
@@ -59,11 +60,13 @@ export function KarenShelvingScreen({ userFarm }: { userFarm: string }) {
       showSuccess(outcome.message);
     } else {
       showError(outcome.message);
-      // The server is the source of truth on shelf capacity -- if it says
-      // this shelf is already full (another device shelved onto it, or this
-      // session's own tally lost sync), move on rather than leaving the
-      // operator stuck scanning buckets a full shelf will keep rejecting.
-      if (outcome.kind === 'failure' && outcome.reason === 'two_buckets_per_shelf') {
+      // A full shelf with nothing listed: move on to another shelf. With its buckets listed the shelf stays
+      // active, so the ones not physically there can be cleared and the bucket scanned again.
+      if (
+        outcome.kind === 'failure' &&
+        outcome.reason === 'two_buckets_per_shelf' &&
+        !outcome.payload?.shelf_items?.length
+      ) {
         clearShelf();
       }
     }
@@ -116,7 +119,9 @@ export function KarenShelvingScreen({ userFarm }: { userFarm: string }) {
         {loading ? <Text style={s.muted}>Shelving…</Text> : null}
       </Card>
 
-      {lastOutcome ? <OutcomeCard outcome={lastOutcome} /> : null}
+      {lastOutcome ? (
+        <OutcomeCard outcome={lastOutcome} onCleared={() => focusWhenReady(bucketRef)} />
+      ) : null}
 
       <ShelvingDemandCard farm={userFarm} />
     </Screen>
@@ -125,8 +130,10 @@ export function KarenShelvingScreen({ userFarm }: { userFarm: string }) {
 
 function OutcomeCard({
   outcome,
+  onCleared,
 }: {
   outcome: NonNullable<ReturnType<typeof useKarenShelvingStore.getState>['lastOutcome']>;
+  onCleared: () => void;
 }) {
   if (outcome.kind === 'success') {
     return (
@@ -140,6 +147,18 @@ function OutcomeCard({
           <Row label="Stem length" value={outcome.stemLength} />
         ) : null}
       </Card>
+    );
+  }
+  if (outcome.kind === 'failure' && outcome.reason === 'two_buckets_per_shelf' && outcome.payload?.shelf_items?.length) {
+    return (
+      <>
+        <Alert tone="danger">{outcome.message}</Alert>
+        <FullShelfCard
+          shelfId={outcome.shelfId ?? ''}
+          items={outcome.payload.shelf_items}
+          onCleared={onCleared}
+        />
+      </>
     );
   }
   if (outcome.kind === 'failure') {

@@ -5,6 +5,7 @@ import { Screen } from '@/src/core/ui/Screen';
 import { Card } from '@/src/core/ui/Card';
 import { Button } from '@/src/core/ui/Button';
 import { Dropdown } from '@/src/core/ui/Dropdown';
+import { Dialog } from '@/src/core/ui/Dialog';
 import { ScanField, type ScanFieldHandle } from '@/src/core/scanning/ScanField';
 import { useToast } from '@/src/core/ui/Toast';
 import { useKarenBucketReturnDispatchStore } from '@/src/tenants/karen/state/karen-bucket-return-dispatch-store';
@@ -12,8 +13,25 @@ import { COLORS, fontSize, spacing } from '@/src/core/theme';
 
 export function KarenBucketReturnDispatchScreen({ userFarm }: { userFarm: string }) {
   const scanRef = useRef<ScanFieldHandle>(null);
-  const { farms, vehicles, farm, vehicle, buckets, submitting, loadRefs, setFarm, setVehicle, addScan, remove, submit, reset } =
-    useKarenBucketReturnDispatchStore();
+  const {
+    farms,
+    vehicles,
+    farm,
+    vehicle,
+    buckets,
+    submitting,
+    pending,
+    resolving,
+    loadRefs,
+    setFarm,
+    setVehicle,
+    addScan,
+    remove,
+    submit,
+    reset,
+    resolvePending,
+    dismissPending,
+  } = useKarenBucketReturnDispatchStore();
   const { showSuccess, showError } = useToast();
 
   useEffect(() => {
@@ -21,10 +39,17 @@ export function KarenBucketReturnDispatchScreen({ userFarm }: { userFarm: string
     return () => reset();
   }, [loadRefs, reset, userFarm]);
 
-  const onScan = (raw: string) => {
-    const r = addScan(raw);
-    if (!r.ok && r.message) showError(r.message);
+  const onScan = async (raw: string) => {
     scanRef.current?.clear();
+    scanRef.current?.focus();
+    const r = await addScan(raw);
+    if (!r.ok && r.message) showError(r.message);
+  };
+
+  const onDecide = async (action: 'clear' | 'duplicate') => {
+    const r = await resolvePending(action);
+    if (r.ok) showSuccess(r.message);
+    else if (r.message) showError(r.message);
     scanRef.current?.focus();
   };
 
@@ -72,6 +97,32 @@ export function KarenBucketReturnDispatchScreen({ userFarm }: { userFarm: string
         onPress={onSubmit}
         loading={submitting}
         disabled={!buckets.length || !farm}
+      />
+
+      <Dialog
+        visible={!!pending}
+        onClose={dismissPending}
+        busy={resolving}
+        icon={{ name: 'warning-outline', tone: 'danger' }}
+        title={`${pending?.bucketId ?? ''} is not empty on record`}
+        subtitle={pending?.message}
+        actions={
+          <>
+            <Button
+              label="Duplicate bucket"
+              variant="outline"
+              onPress={() => onDecide('duplicate')}
+              disabled={resolving}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label={resolving ? 'Saving…' : 'Clear'}
+              onPress={() => onDecide('clear')}
+              loading={resolving}
+              style={{ flex: 1 }}
+            />
+          </>
+        }
       />
     </Screen>
   );
