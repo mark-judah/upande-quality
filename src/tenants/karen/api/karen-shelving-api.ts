@@ -15,6 +15,15 @@ export type ShelvingReason =
   | 'stale_receiving_date'
   | 'unknown_error';
 
+export type RawShelfItemOnShelf = {
+  shelf_item: string;
+  bucket_id: string;
+  variety: string;
+  stem_length: string;
+  stems: number;
+  shelved_on: string;
+};
+
 export type RawShelvingPayload = {
   shelf_id?: string;
   bucket_id?: string;
@@ -30,6 +39,8 @@ export type RawShelvingPayload = {
   gap_days?: number;
   days_since_receiving?: number;
   max_allowed_days?: number;
+  /** A full shelf: the buckets it holds on the system. */
+  shelf_items?: RawShelfItemOnShelf[];
 };
 
 export type RawShelvingResponse = {
