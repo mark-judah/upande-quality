@@ -15,6 +15,10 @@ export type ReceiptOutcome =
   | { kind: 'success'; name: string; count: number; message: string }
   | { kind: 'error'; message: string };
 
+export type ReceiptBatch = { name: string; buckets: string[]; alreadyReceived: string[] };
+
+export type BatchOutcome = { kind: 'success'; batch: ReceiptBatch } | { kind: 'error'; message: string };
+
 export type ScannedBucket = { bucketId: string; scannedTime: string };
 
 /** Frappe-friendly "YYYY-MM-DD HH:MM:SS" from the device clock. */
@@ -125,9 +129,8 @@ export const karenBucketReturnRepository = {
     return { kind: 'error', message: frappeError(res, 'Could not create the dispatch.') };
   },
 
-  /** One scan confirms the whole batch: find the open batch for this farm that
-   *  contains the bucket, then mark every row received + status Fully Received. */
-  async receiveScan(bucketId: string, farm: string, user: string | null): Promise<ReceiptOutcome> {
+  /** The open dispatch to `farm` that holds `bucketId`: its bucket codes, and those already received. */
+  async findBatch(bucketId: string, farm: string): Promise<BatchOutcome> {
     const list = await karenBucketReturnApi.openBatchesForFarm(farm);
     const target = (list.data ?? []).find((r) => (r.bucket_id || '').toUpperCase() === bucketId.toUpperCase());
     if (!target?.name) {
@@ -135,29 +138,48 @@ export const karenBucketReturnRepository = {
     }
     const docRes = await karenBucketReturnApi.getDoc(target.name);
     const doc = docRes.data;
-    if (!doc) return { kind: 'error', message: frappeError(docRes, 'Could not load the batch.') };
+    if (!doc) return { kind: 'error', message: frappeError(docRes, 'Could not load the dispatch.') };
+    const rows = doc.buckets ?? [];
+    return {
+      kind: 'success',
+      batch: {
+        name: target.name,
+        buckets: rows.map((b) => b.bucket_id || '').filter(Boolean),
+        alreadyReceived: rows.filter((b) => b.received).map((b) => b.bucket_id || ''),
+      },
+    };
+  },
 
+  /** Marks the scanned buckets received; the dispatch is Fully Received only when every bucket is. */
+  async confirmReceipt(name: string, scanned: string[], user: string | null): Promise<ReceiptOutcome> {
+    const docRes = await karenBucketReturnApi.getDoc(name);
+    const doc = docRes.data;
+    if (!doc) return { kind: 'error', message: frappeError(docRes, 'Could not load the dispatch.') };
     const ts = now();
-    const buckets = (doc.buckets ?? []).map((b) => ({
-      ...b,
-      received: 1,
+    const got = new Set(scanned.map((b) => b.toUpperCase()));
+    const buckets = (doc.buckets ?? []).map((b) =>
+      !b.received && got.has((b.bucket_id || '').toUpperCase())
+        ? { ...b, received: 1, received_time: ts, received_by: user || undefined }
+        : b,
+    );
+    const received = buckets.filter((b) => b.received).length;
+    const full = received === buckets.length;
+    const upRes = await karenBucketReturnApi.update(name, {
+      status: full ? 'Fully Received' : 'Partially Received',
+      received_scan: scanned[0],
       received_time: ts,
       received_by: user || undefined,
-    }));
-    const upRes = await karenBucketReturnApi.update(target.name, {
-      status: 'Fully Received',
-      received_scan: bucketId,
-      received_time: ts,
-      received_by: user || undefined,
-      total_received: buckets.length,
+      total_received: received,
       buckets,
     });
     if (upRes.data?.name) {
       return {
         kind: 'success',
-        name: target.name,
-        count: buckets.length,
-        message: `Batch ${target.name} received — ${buckets.length} bucket(s).`,
+        name,
+        count: received,
+        message: full
+          ? `${name} received — ${received} bucket(s).`
+          : `${name} received — ${received} of ${buckets.length} bucket(s).`,
       };
     }
     return { kind: 'error', message: frappeError(upRes, 'Could not confirm receipt.') };
