@@ -30,6 +30,8 @@ export type RawBucketReturn = {
   buckets?: RawReturnChild[];
 };
 
+export type RawCheck = { ok?: boolean; decide?: boolean; duplicate?: boolean; message?: string };
+
 /** One row of the child-flattened get_list used to find a bucket's open batch. */
 export type RawFlatRow = { name?: string; bucket_id?: string };
 
@@ -80,12 +82,22 @@ export const karenBucketReturnApi = {
     return api<DocResp>({ method: 'GET', url: `${BR}/${encodeURIComponent(name)}`, validateStatus: () => true });
   },
 
-  /** A bucket still on a shelf or on its way to a sales farm is not empty: not dispatched. */
-  checkEmpty(bucketId: string): Promise<{ message?: { ok?: boolean; message?: string } }> {
-    return api<{ message?: { ok?: boolean; message?: string } }>({
+  /** A bucket still on a shelf or on its way to a sales farm is not empty: not dispatched. One whose lot is
+   *  still in a cold store on record (`decide`) waits for Clear or Duplicate. */
+  checkEmpty(bucketId: string): Promise<{ message?: RawCheck }> {
+    return api<{ message?: RawCheck }>({
       method: 'GET',
       url: '/api/method/upande_quality.bucket_return.check_bucket_return',
       params: { bucket_id: bucketId },
+      validateStatus: () => true,
+    });
+  },
+
+  resolve(bucketId: string, action: 'clear' | 'duplicate', targetFarm: string | null): Promise<{ message?: RawCheck }> {
+    return api<{ message?: RawCheck }>({
+      method: 'POST',
+      url: '/api/method/upande_quality.bucket_return.resolve_bucket_return',
+      data: { bucket_id: bucketId, action, target_farm: targetFarm },
       validateStatus: () => true,
     });
   },

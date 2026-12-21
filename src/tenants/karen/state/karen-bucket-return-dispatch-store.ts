@@ -22,6 +22,9 @@ type State = {
   vehicle: string | null;
   buckets: ScannedBucket[];
   submitting: boolean;
+  /** A scanned bucket whose lot is still in a cold store on record, waiting for Clear or Duplicate. */
+  pending: { bucketId: string; message: string } | null;
+  resolving: boolean;
 
   loadRefs: (defaultFarm: string) => Promise<void>;
   setFarm: (f: string) => void;
@@ -29,6 +32,8 @@ type State = {
   /** Add a scanned bucket (deduped). Returns a hint for the toast. */
   addScan: (raw: string) => Promise<{ ok: boolean; message?: string }>;
   remove: (bucketId: string) => void;
+  resolvePending: (action: 'clear' | 'duplicate') => Promise<{ ok: boolean; message: string }>;
+  dismissPending: () => void;
   submit: () => Promise<DispatchOutcome>;
   reset: () => void;
 };
@@ -41,6 +46,8 @@ export const useKarenBucketReturnDispatchStore = create<State>((set, get) => ({
   vehicle: null,
   buckets: [],
   submitting: false,
+  pending: null,
+  resolving: false,
 
   loadRefs: async (defaultFarm) => {
     set({ refsLoading: true });
@@ -64,8 +71,12 @@ export const useKarenBucketReturnDispatchStore = create<State>((set, get) => ({
     if (get().buckets.some((b) => b.bucketId.toUpperCase() === id.toUpperCase())) {
       return { ok: false, message: `${id} already scanned.` };
     }
-    const notEmpty = await karenBucketReturnRepository.notEmptyReason(id);
-    if (notEmpty) return { ok: false, message: notEmpty };
+    const check = await karenBucketReturnRepository.check(id);
+    if (check.kind === 'refused') return { ok: false, message: check.message };
+    if (check.kind === 'decide') {
+      set({ pending: { bucketId: id, message: check.message } });
+      return { ok: true };
+    }
     if (get().buckets.some((b) => b.bucketId.toUpperCase() === id.toUpperCase())) {
       return { ok: false, message: `${id} already scanned.` };
     }
@@ -74,6 +85,25 @@ export const useKarenBucketReturnDispatchStore = create<State>((set, get) => ({
   },
 
   remove: (bucketId) => set((s) => ({ buckets: s.buckets.filter((b) => b.bucketId !== bucketId) })),
+
+  resolvePending: async (action) => {
+    const p = get().pending;
+    if (!p) return { ok: false, message: '' };
+    set({ resolving: true });
+    const r = await karenBucketReturnRepository.resolve(p.bucketId, action, get().farm);
+    const decided = r.ok || action === 'duplicate';
+    set((s) => ({
+      resolving: false,
+      pending: decided ? null : s.pending,
+      buckets:
+        r.ok && !s.buckets.some((b) => b.bucketId.toUpperCase() === p.bucketId.toUpperCase())
+          ? [{ bucketId: p.bucketId, scannedTime: nowStr() }, ...s.buckets]
+          : s.buckets,
+    }));
+    return r;
+  },
+
+  dismissPending: () => set({ pending: null }),
 
   submit: async () => {
     const { farm, vehicle, buckets } = get();
@@ -96,5 +126,5 @@ export const useKarenBucketReturnDispatchStore = create<State>((set, get) => ({
     }
   },
 
-  reset: () => set({ buckets: [], vehicle: null, submitting: false }),
+  reset: () => set({ buckets: [], vehicle: null, submitting: false, pending: null, resolving: false }),
 }));

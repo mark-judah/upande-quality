@@ -1,3 +1,4 @@
+import { mapAxiosError } from '@/src/core/api/client';
 import {
   karenBucketReturnApi,
   type RawBucketReturn,
@@ -61,13 +62,30 @@ export const karenBucketReturnRepository = {
     return text || null;
   },
 
-  /** null when the bucket is empty (or the check can't be reached: saving the dispatch checks again). */
-  async notEmptyReason(bucketId: string): Promise<string | null> {
+  /** ok: empty (or the check can't be reached: saving the dispatch checks again); refused: on a shelf or in
+   *  transfer; decide: its lot is still in a cold store on record -- Clear or Duplicate. */
+  async check(bucketId: string): Promise<{ kind: 'ok' } | { kind: 'refused' | 'decide'; message: string }> {
     try {
       const m = (await karenBucketReturnApi.checkEmpty(bucketId)).message;
-      return m && m.ok === false ? m.message || `${bucketId} is not empty.` : null;
+      if (!m || m.ok !== false) return { kind: 'ok' };
+      return { kind: m.decide ? 'decide' : 'refused', message: m.message || `${bucketId} is not empty.` };
     } catch {
-      return null;
+      return { kind: 'ok' };
+    }
+  },
+
+  async resolve(
+    bucketId: string,
+    action: 'clear' | 'duplicate',
+    targetFarm: string | null,
+  ): Promise<{ ok: boolean; message: string }> {
+    try {
+      const res = await karenBucketReturnApi.resolve(bucketId, action, targetFarm);
+      const m = res.message;
+      if (!m) return { ok: false, message: 'Could not record the decision. Try again.' };
+      return { ok: !!m.ok, message: m.message || '' };
+    } catch (err) {
+      return { ok: false, message: mapAxiosError(err).message };
     }
   },
 
