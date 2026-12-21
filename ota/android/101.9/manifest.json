@@ -1,13 +1,13 @@
 {
-  "id": "d8f40ec1-55df-4657-a51d-4a21729cc5df",
-  "createdAt": "2026-12-17T14:50:15.184Z",
+  "id": "e151ed62-aaf4-42ec-810c-397eb91f9b0f",
+  "createdAt": "2026-12-21T19:48:14.897Z",
   "runtimeVersion": "101.9",
   "launchAsset": {
-    "hash": "4tU7FOXl7ZmNj-9D16IrJLFxYRHeWDvAy6_Obzq5nco",
-    "key": "entry-9d3e8ae410b90b9c975ded10a51ece7b",
+    "hash": "rXrJjdpIlk1503ECVUuB5wBx3uC8CH8ezYmxul3zVs8",
+    "key": "entry-cf939e1da036cd204974a89a02cabd68",
     "contentType": "application/javascript",
     "fileExtension": ".hbc",
-    "url": "https://mark-judah.github.io/upande-quality/ota/android/101.9/_expo/static/js/android/entry-9d3e8ae410b90b9c975ded10a51ece7b.hbc"
+    "url": "https://mark-judah.github.io/upande-quality/ota/android/101.9/_expo/static/js/android/entry-cf939e1da036cd204974a89a02cabd68.hbc"
   },
   "assets": [
     {
@@ -492,7 +492,7 @@
     "expoClient": {
       "name": "Upande Quality",
       "slug": "upande-quality",
-      "version": "1.9.17",
+      "version": "1.9.18",
       "orientation": "portrait",
       "icon": "./assets/images/upande_logo.png",
       "scheme": "upandequality",
@@ -526,7 +526,7 @@
           "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
           "android.permission.REQUEST_INSTALL_PACKAGES"
         ],
-        "versionCode": 105917
+        "versionCode": 105918
       },
       "web": {
         "output": "static",
@@ -676,7 +676,7 @@
       "runtimeVersion": "101.9",
       "sdkVersion": "58.0.0"
     },
-    "appVersion": "1.9.17",
-    "publishedAt": "2026-12-17T14:50:15.208Z"
+    "appVersion": "1.9.18",
+    "publishedAt": "2026-12-21T19:48:14.923Z"
   }
 }
